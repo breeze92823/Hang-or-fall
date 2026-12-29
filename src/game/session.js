@@ -19,6 +19,7 @@ import { loadStage, stageOf } from '../shared/stages.js'
 import { finishFx, styleOf } from './style.js'
 import { setRun, tune } from './tune.js'
 import { withHallFog } from '../world/material.js'
+import { CATCH_GAP } from '../config.js'
 import { loadAround, loaded, netAt, onSectionReady, setGapRule, setStage, stage } from '../world/world.js'
 
 export const run = { start: performance.now(), done: false, coins: 0, stats: {}, signedIn: false, dead: false, shield: 0, seen: false }
@@ -528,14 +529,14 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
       if (player.state === ST.caught && catcher) {
         // Dragged in front of the monster, face to face.
         caughtFor += dt
-        const y = catcher.view.root.rotation.y
-        const pipe = player.position.y > -4
-        const d = 1.25
-        const k = 1 - Math.exp(-7 * dt)
+        // The eyes go where the face points; slower than it bites, so the bites come at you.
+        const { face, faceDir } = catcher.view
+        const k = 1 - Math.exp(-8 * dt)
         const q2 = player.position
-        const ty = pipe ? catcher.y - 2.2 : HALL.floorY + 0.1
-        control.place(q2.x + (catcher.x + Math.sin(y) * d - q2.x) * k, q2.y + (ty - q2.y) * k, q2.z + (catcher.z + Math.cos(y) * d - q2.z) * k)
-        cam.lookAt(catcher.view.headPos)
+        const eyes = cam.CAUGHT_EYE
+        const ty = Math.max(HALL.floorY + 0.1, face.y + faceDir.y * CATCH_GAP - eyes)
+        control.place(q2.x + (face.x + faceDir.x * CATCH_GAP - q2.x) * k, q2.y + (ty - q2.y) * k, q2.z + (face.z + faceDir.z * CATCH_GAP - q2.z) * k)
+        cam.lookAt(face)
         cam.addShake(dt * 2.4)
         if (caughtFor > 1.25) hud.black(true)
       }

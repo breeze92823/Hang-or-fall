@@ -5,6 +5,9 @@ import { segmentClear } from '../core/physics.js'
 import { CAMERA } from '../config.js'
 import { HANG, MOVE, ST } from '../shared/rules.js'
 
+const CAUGHT_DROP = 1.05 // caught: the eyes sink this far ...
+export const CAUGHT_EYE = CAMERA.eyeHeight - CAUGHT_DROP // ... to this height above the feet
+
 const view = { yaw: 0, pitch: 0, first: true, sensitivity: 1, reduced: false }
 let shake = 0
 let dip = 0
@@ -97,7 +100,7 @@ export function updateCamera(camera, player, dt, time) {
   if (view.first || downK > 0.5) {
     // Hanging: the eyes sit lower and a little back, so both hands stay in view.
     const eye = CAMERA.eyeHeight + (HANG.reach - 0.74 - CAMERA.eyeHeight) * hangK
-    let y = p.y + eye + dip * m - 1.05 * downK
+    let y = p.y + eye + dip * m - CAUGHT_DROP * downK
     // Smooth small steps, never falls or jumps.
     if (player.state === ST.ground && eyeY !== null && Math.abs(y - eyeY) < 0.5) y = damp(eyeY, y, 26, dt)
     eyeY = y

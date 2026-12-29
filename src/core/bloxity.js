@@ -142,7 +142,7 @@ export function init() {
   sub((s) => s.chat?.onMessage?.((m) => emit('chat', m)))
   sub((s) => s.ads?.onBreakStart?.(() => { adBreak = true; emit('breakStart') }))
   sub((s) => s.ads?.onBreakEnd?.(() => { adBreak = false; emit('breakEnd') }))
-  safe((s) => s.ads?.declareScreens?.({ lobby: {}, panel: {}, results: {}, gameplay: {} }))
+  safe((s) => s.ads?.declareScreens?.({ gameplay: {} })) // no banners while playing
   safe((s) => s.leaderboard?.define?.(BOARDS))
 }
 let adBreak = false
@@ -249,12 +249,13 @@ export async function watchRevive() {
     return { status: 'error' }
   }
 }
-// Tells Bloxity which screen is open: 'lobby' | 'panel' | 'results' | 'gameplay'.
+// The game shows no banner ads: no screen is ever reported to Bloxity (that is what opens them),
+// and whatever is up is taken down on each change of 'lobby' | 'panel' | 'results' | 'gameplay'.
 let screen = ''
 export function setScreen(type) {
   if (type === screen) return
   screen = type
-  safe((s) => (type ? s.ads?.screen?.(type) : s.ads?.hideScreen?.()))
+  safe((s) => s.ads?.hideScreen?.())
 }
 // The death screen countdown. Without Bloxity: may respawn at once.
 export function openDeathScreen() {

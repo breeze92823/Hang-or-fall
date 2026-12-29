@@ -1,11 +1,31 @@
 // Loads public/models/monster.bin (made by tools/make-monster.mjs) and builds skinned
 // instances. Geometry and materials are shared by all monsters.
-import { Bone, BufferAttribute, BufferGeometry, Color, Group, MeshBasicMaterial, MeshLambertMaterial, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three'
+import { Bone, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, MeshBasicMaterial, MeshLambertMaterial, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three'
 import { withThinFog } from '../world/material.js'
 
-export const MONSTER_SCALE = 1.3
+export const MONSTER_SCALE = 1.9
 const TYPES = { Int16Array, Int8Array, Uint8Array, Uint16Array }
 let file = null
+// How it stands out: `*Fog` = share of the hall's fog it gets up close (1 = as much as the walls).
+export const LOOK = { skinFog: 0.15, eyeFog: 0.1, dark: 0.6, rim: [0.06, 0.5], rimPower: 3, range: [5, 13], eyeMin: 0.0045, eyeMaxGrow: 0.075 }
+
+// Further away (`range`, m) it turns into a dark shape with a thin warm edge, so it stands out from
+// the floor, also from above. Up close it keeps its skin. The inside (open jaws) is black.
+function outline(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
+    float edge = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), ${LOOK.rimPower.toFixed(2)});
+    float off = smoothstep(${LOOK.range[0].toFixed(1)}, ${LOOK.range[1].toFixed(1)}, length(vViewPosition));
+    outgoingLight *= 1.0 - ${LOOK.dark.toFixed(2)} * off;
+    outgoingLight += vec3(0.62, 0.42, 0.17) * edge * mix(${LOOK.rim[0].toFixed(2)}, ${LOOK.rim[1].toFixed(2)}, off) * (0.35 + 0.65 * uPower);
+    if (!gl_FrontFacing) outgoingLight = vec3(0.012, 0.004, 0.003);
+    #include <opaque_fragment>`)
+}
+// Eyes never get smaller than a few pixels: they grow with the distance.
+function farEyes(shader) {
+  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+    float far = length(modelMatrix[3].xyz - cameraPosition);
+    transformed += normal * clamp(far * ${(LOOK.eyeMin / MONSTER_SCALE).toFixed(5)} - 0.0245, 0.0, ${LOOK.eyeMaxGrow.toFixed(3)});`)
+}
 
 async function read() {
   const res = await fetch(`${import.meta.env.BASE_URL}models/monster.bin`)
@@ -49,8 +69,8 @@ async function read() {
     bones: head.bones,
     lods: [geo('lod0'), geo('lod1')],
     eyes: geo('eyes'),
-    skin: withThinFog(new MeshLambertMaterial({ vertexColors: true, color: '#6a5d4d' }), 0.5),
-    glow: withThinFog(new MeshBasicMaterial({ vertexColors: true, color: '#fff6da' }), 0.3),
+    skin: withThinFog(new MeshLambertMaterial({ vertexColors: true, color: '#6a5d4d', side: DoubleSide }), LOOK.skinFog, outline),
+    glow: withThinFog(new MeshBasicMaterial({ vertexColors: true, color: '#fff6da' }), LOOK.eyeFog, farEyes),
   }
 }
 
@@ -58,7 +78,6 @@ export const loadMonster = () => (file ??= read())
 
 export function makeMonster(m) {
   const root = new Group()
-  root.scale.setScalar(MONSTER_SCALE)
   const bones = {}
   const list = m.bones.map((b) => {
     const o = new Bone()
@@ -77,5 +96,7 @@ export function makeMonster(m) {
     s.frustumCulled = false
     root.add(s)
   }
+  // Only after binding: a skin bound to scaled bones is drawn too thin and beside its joints.
+  root.scale.setScalar(MONSTER_SCALE)
   return { root, bones, near: meshes[0], far: meshes[1], eyes: meshes[2], skeleton }
 }

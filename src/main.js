@@ -1,6 +1,6 @@
 import { DirectionalLight, Fog, HemisphereLight, NoToneMapping, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
 import './ui/base.css'
-import { CAMERA, LOOK } from './config.js'
+import { CAMERA, MONSTER_SHAKE, SCARE_GAP, LOOK } from './config.js'
 import * as bloxity from './core/bloxity.js'
 import { installDebug, perf, showFps, updateDebug } from './core/debug.js'
 import { clearInput, inputState, installInput, onKey, releaseLock, setLockRule } from './core/input.js'
@@ -225,10 +225,12 @@ let joinedAt = 0
 onMessage('joined', () => { joinedAt = performance.now() })
 await installMonsters(scene, {
   added(m) {
-    m.view.onStep = (_, power) => {
+    m.view.onStep = (limb, power) => {
       if (m.distance > 34) return
       audio.playAt(m.state === MS.swing ? 'grip' : 'claw', m.x, m.y, m.z, { volume: 0.45 + power * 0.55 })
-      if (m.distance < 9 && m.state === MS.chase) cam.addShake(0.12 * (1 - m.distance / 9))
+      // Its weight comes through the floor (front claws only, so steps stay apart).
+      const { reach, walk, run } = MONSTER_SHAKE
+      if (!hud.calm && limb < 2 && m.state !== MS.swing && m.distance < reach) cam.addShake((walk + (run - walk) * power) * (1 - m.distance / reach))
     }
   },
   state(m, now, before) {
@@ -401,9 +403,16 @@ function frame(now) {
     if (t > 0) {
       const f = cam.getYaw()
       const k = Math.min(1, (1.3 - t) / 0.16)
-      const d = 2.0 - k * 1.25
+      const gap = SCARE_GAP.from + (SCARE_GAP.to - SCARE_GAP.from) * k
       const wob = hud.calm ? 0 : Math.sin(time * 47) * 0.05
-      scareFace.update(dt, { x: camera.position.x - Math.sin(f) * d + wob, y: camera.position.y, z: camera.position.z - Math.cos(f) * d, yaw: f, scare: true, state: MS.warn, speed: 0, prey: null, distance: 1 })
+      scareFace.update(dt, { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: f, scare: true, state: MS.warn, speed: 0, prey: null, distance: 1 })
+      // The face, not the body, goes straight in front of the eyes, also when looking up or down.
+      const pitch = cam.getPitch()
+      const flat = Math.cos(pitch) * gap
+      const at = scareFace.root.position
+      const face = scareFace.face
+      at.set(at.x + camera.position.x - Math.sin(f) * flat + wob - face.x, at.y + camera.position.y + Math.sin(pitch) * gap - face.y, at.z + camera.position.z - Math.cos(f) * flat - face.z)
+      scareFace.root.updateMatrixWorld(true)
     }
   }
 

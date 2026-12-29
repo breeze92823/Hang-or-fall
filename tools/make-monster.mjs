@@ -22,6 +22,12 @@ for (const [s, k] of [['L', 1], ['R', -1]]) {
   B[`legB${s}`] = [`legA${s}`, 0.17 * k, -0.5, 0.02, 0.2 * k, -1.0, -0.04]
   B[`foot${s}`] = [`legB${s}`, 0.2 * k, -1.0, -0.04, 0.2 * k, -1.07, 0.24]
 }
+// Longer reach: the arm from ARM.from to the wrist is stretched, the hand keeps its size.
+const ARM = { from: 0.3, wrist: 1.28, stretch: 1.2 }
+const ARM_EXTRA = (ARM.wrist - ARM.from) * (ARM.stretch - 1)
+const reachOut = (x) => (x <= ARM.from ? x : x >= ARM.wrist ? x + ARM_EXTRA : ARM.from + (x - ARM.from) * ARM.stretch)
+const reachIn = (x) => (x <= ARM.from ? x : x >= ARM.wrist + ARM_EXTRA ? x - ARM_EXTRA : ARM.from + (x - ARM.from) / ARM.stretch)
+for (const [k, b] of Object.entries(B)) if (/^(arm|hand)/.test(k)) for (const i of [1, 4]) b[i] = Math.sign(b[i]) * reachOut(Math.abs(b[i]))
 const names = Object.keys(B)
 
 // --- Distance field ---------------------------------------------------------------------------
@@ -55,7 +61,7 @@ const noise = (x, y, z) => {
 
 function field(q) {
   // Mirror: sculpt the left half only.
-  const p = [Math.abs(q[0]), q[1], q[2]]
+  const p = [reachIn(Math.abs(q[0])), q[1], q[2]]
   // Torso: pelvis, sunken belly, barrel chest.
   let d = egg(p, [0, 0.02, -0.005], [0.125, 0.1, 0.09])
   d = smin(d, cone(p, [0, 0.08, -0.02], [0, 0.34, -0.045], 0.062, 0.07), 0.06)
@@ -94,7 +100,7 @@ function field(q) {
   h = smin(h, cone(p, [0.075, 0.9, 0.1], [0.045, 0.875, 0.2], 0.018, 0.013), 0.018) // cheek bone
   h = smax(h, -ball(p, [0.045, 0.925, 0.192], 0.029), 0.012)
   h = smax(h, -ball(p, [0.013, 0.895, 0.315], 0.012), 0.008)
-  h = smax(h, -egg(p, [0, 0.838, 0.24], [0.05, 0.014, 0.1]), 0.01) // mouth line
+  h = smax(h, -egg(p, [0, 0.836, 0.26], [0.078, 0.017, 0.12]), 0.006) // mouth, open to the cheeks
   d = smin(d, h, 0.022)
   // Jaw.
   let j = cone(p, [0.062, 0.835, 0.1], [0.026, 0.79, 0.255], 0.018, 0.016)
@@ -118,7 +124,7 @@ function field(q) {
     d = smin(d, cone(p, a, m, 0.0125, 0.0105), 0.01)
     d = smin(d, ball(p, m, 0.0135), 0.006)
     d = smin(d, cone(p, m, e, 0.0105, 0.009), 0.006)
-    d = smin(d, cone(p, e, [e[0] + 0.052, 0.574, e[2]], 0.0085, 0.0015), 0.004) // claw
+    d = smin(d, cone(p, e, [e[0] + 0.085, 0.566, e[2]], 0.0105, 0.0015), 0.004) // claw
   }
   d = smin(d, cone(p, [1.3, 0.618, 0.035], [1.36, 0.6, 0.094], 0.0135, 0.0095), 0.012)
   d = smin(d, cone(p, [1.36, 0.6, 0.094], [1.395, 0.578, 0.112], 0.009, 0.002), 0.005)
@@ -149,8 +155,8 @@ function field(q) {
 
 // --- Marching tetrahedra on a grid (watertight, no tables to get wrong) -------------------------
 const H = 0.0125
-const lo = [-1.62, -1.12, -0.24]
-const N = [Math.ceil(3.24 / H), Math.ceil(2.18 / H), Math.ceil(0.68 / H)]
+const lo = [-1.875, -1.12, -0.24]
+const N = [Math.ceil(3.75 / H), Math.ceil(2.18 / H), Math.ceil(0.68 / H)]
 console.log('grid', N.join(' x '))
 const at = (i, j, k) => (k * (N[1] + 1) + j) * (N[0] + 1) + i
 const V = new Float32Array((N[0] + 1) * (N[1] + 1) * (N[2] + 1))
@@ -237,8 +243,8 @@ const add = (p, n, color, only = -1) => {
     if (/[LR]$/.test(names[i]) && ((side === 'L' && p[0] < -0.02) || (side === 'R' && p[0] > 0.02))) return [i, 0]
     const d = Math.max(0.004, cone(p, b.slice(1, 4), b.slice(4, 7), 0, 0))
     let k = 1 / d ** 3.2
-    // The jaw must not pull the skull with it, nor the arms the ribs.
-    if (names[i] === 'jaw') k *= p[1] < 0.832 && p[2] > 0.05 ? 6 : 0
+    // The jaw must not pull the skull or the upper lip with it, nor the arms the ribs.
+    if (names[i] === 'jaw') k *= p[1] < (p[2] > 0.2 ? 0.822 : 0.832) && p[2] > 0.05 ? 6 : 0
     if (names[i].startsWith('armA') && Math.abs(p[0]) < 0.15) k *= 0.15
     if (names[i].startsWith('legA') && p[1] > 0.02) k *= 0.2
     return [i, k]
@@ -320,7 +326,8 @@ for (const list of [...main, eyes]) for (let i = 0; i < list.length; i += 3) {
 }
 
 // --- File: JSON header, then typed arrays (4-byte aligned) -----------------------------------------------
-const S = 32767 / 1.7
+const EXTENT = 1.95 // m, the longest coordinate the 16-bit positions can hold
+const S = 32767 / EXTENT
 const count = out.pos.length / 3
 const parts = {
   position: new Int16Array(count * 4),
@@ -347,7 +354,7 @@ for (const [k, a] of Object.entries(parts)) {
   chunks.push(bytes, Buffer.alloc(pad))
   offset += bytes.length + pad
 }
-let header = Buffer.from(JSON.stringify({ scale: 1.7, count, table, bones: names.map((n) => ({ name: n, parent: B[n][0], head: B[n].slice(1, 4), tail: B[n].slice(4, 7) })) }))
+let header = Buffer.from(JSON.stringify({ scale: EXTENT, count, table, bones: names.map((n) => ({ name: n, parent: B[n][0], head: B[n].slice(1, 4), tail: B[n].slice(4, 7) })) }))
 header = Buffer.concat([header, Buffer.alloc((4 - (header.length % 4)) % 4, 32)])
 const size = Buffer.alloc(4)
 size.writeUInt32LE(header.length)

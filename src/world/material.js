@@ -166,15 +166,16 @@ export function installHallFog() {
 }
 // For things that must stay readable in the fog (monsters): only `share` of it up close,
 // all of it again far away, so nothing pops where the world ends.
-export function withThinFog(material, share) {
+export function withThinFog(material, share, extra = null) {
   withHallFog(material, (shader) => {
+    extra?.(shader)
     const chunk = ShaderChunk.opaque_fragment.replace(
       'hallFog(length(vFogWorld - cameraPosition), vFogWorld.y)',
       `hallFog(length(vFogWorld - cameraPosition), vFogWorld.y) * mix(${share.toFixed(2)}, 1.0, smoothstep(32.0, 56.0, length(vFogWorld - cameraPosition)))`,
     )
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', chunk)
   })
-  material.customProgramCacheKey = () => `thin-fog-${share}`
+  material.customProgramCacheKey = () => `thin-fog-${share}-${extra?.name ?? ''}`
   return material
 }
 // Hands a built-in material the shared fog uniforms. Call for every lit/unlit three material in the world.

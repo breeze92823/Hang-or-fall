@@ -91,6 +91,11 @@ export const CAMERA = {
   swayRoll: 0.022, // rad of roll from the hanging swing
 }
 
+// --- Monster, as the player feels it ------------------------------------------------------------------
+export const MONSTER_SHAKE = { reach: 11, walk: 0.3, run: 0.42 } // camera shake per front step; m, 0..1
+export const SCARE_GAP = { from: 1.9, to: 0.5 } // m from the eyes to the face as it jumps
+export const CATCH_GAP = 0.5 // m from the eyes to the face of the monster that got you
+
 // --- Bloxity (core/bloxity.js, avatar/) -----------------------------------------------------------------
 // SDK setting keys this game listens for; listening makes the control appear in the portal's menu.
 export const SETTINGS = {

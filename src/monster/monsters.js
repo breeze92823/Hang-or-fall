@@ -4,8 +4,9 @@ import { net, onMessage } from '../net/net.js'
 import { Track } from '../net/interp.js'
 import { others } from '../net/remotePlayers.js'
 import { player } from '../player/player.js'
+import { HALL, layout, pitEnd, pitStart } from '../shared/layout.js'
 import { S2C, dPos, dSpeed, dYaw } from '../shared/protocol.js'
-import { MS } from '../shared/rules.js'
+import { MS, ST } from '../shared/rules.js'
 import { loadMonster } from './model.js'
 import { MonsterView } from './monsterView.js'
 
@@ -65,7 +66,28 @@ export async function installMonsters(sceneRef, h = {}) {
   }
 }
 
-const pose = { x: 0, y: 0, z: 0, yaw: 0, state: 0, speed: 0, prey: null, distance: 0 }
+const pose = { x: 0, y: 0, z: 0, yaw: 0, state: 0, speed: 0, prey: null, distance: 0, grab: false, tight: [0, 0] }
+// How close pillars and walls are on its left and right, so elbows do not go through them.
+function squeeze(m, yaw, out) {
+  out[0] = out[1] = 0
+  const c = Math.cos(yaw)
+  const s = Math.sin(yaw)
+  const add = (dx, dz, gap) => {
+    if (gap > 1.7) return
+    const side = dx * c - dz * s > 0 ? 0 : 1
+    out[side] = Math.max(out[side], Math.min(1, (1.7 - gap) / 0.7))
+  }
+  const hall = layout.hall
+  for (const p of hall.pillars) {
+    const dx = p.x - m.x
+    const dz = p.z - m.z
+    add(dx, dz, Math.hypot(dx, dz) - HALL.pillarRadius)
+  }
+  add(1, 0, HALL.halfX - m.x)
+  add(-1, 0, HALL.halfX + m.x)
+  add(0, 1, pitStart(hall) - m.z)
+  add(0, -1, m.z - pitEnd(hall))
+}
 export function updateMonsters(dt, camera) {
   const now = performance.now() / 1000
   for (const m of monsters) {
@@ -88,6 +110,8 @@ export function updateMonsters(dt, camera) {
     pose.distance = m.distance
     pose.prey = null
     if (m.target) pose.prey = m.target === net.id ? player.render : others.get(m.target)?.track ?? null
+    pose.grab = !!m.target && (m.target === net.id ? player.state : others.get(m.target)?.state) === ST.caught
+    squeeze(m, pose.yaw, pose.tight)
     m.view.update(dt, pose)
   }
 }
