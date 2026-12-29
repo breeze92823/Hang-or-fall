@@ -125,6 +125,12 @@ function bind(room) {
   room.reconnection.maxDelay = 3000
   // Every message goes to whoever asked for it.
   room.onMessage('*', (type, data) => emit(type, data))
+  // The same player came in again (second tab): the newer one plays on, this one must not fight for the seat.
+  room.onMessage('replaced', () => {
+    stopped = true
+    room.reconnection.enabled = false
+    emit('replaced')
+  })
   room.onDrop(() => setStatus('reconnecting'))
   room.onReconnect(() => {
     setStatus('online')

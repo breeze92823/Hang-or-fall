@@ -186,6 +186,24 @@ const T = {
     return [A, B]
   },
 
+  // Only the team: an outsider with the room's address ends up in the hub, a reload comes back.
+  async team(b) {
+    const { A, B } = await start(b, { tools: ['pebbles'] })
+    ok('no Push and Scare in a team', await A.evaluate(() => [...document.querySelectorAll('.ability')].every((e) => e.hidden)))
+    ok('the team list shows the other player only', await until(A, () => document.querySelectorAll('.team > div').length === 1 && !document.querySelector('.team').hidden))
+    const at = await A.evaluate(() => new URLSearchParams(location.search).get('roomId'))
+    const C = await open(b, { w: 640, h: 360, query: `roomId=${encodeURIComponent(at)}` })
+    ok('an outsider lands in the hub and is told why', (await C.evaluate(() => !window.__game && __hub.net.room.name === 'hub')) && (await until(C, () => /are in a run/.test(document.body.innerText), null, 5000)))
+    ok('nobody new in the hall', (await A.evaluate(() => __game.others.size)) === 1)
+    await hang(B, 1)
+    ok('the list says what they do', await until(A, () => document.querySelector('.team > div').dataset.s === 'hang'))
+    await shot(A, 'team')
+    await B.reload()
+    ok('a reload goes straight back to the team', await until(B, () => window.__game?.net?.status === 'online' && __game.others.size === 1 && !window.__hub, null, 45000))
+    ok('... with the tools, once', (await B.evaluate(() => document.querySelectorAll('.tool').length)) === 1 && (await until(A, () => __game.others.size === 1)))
+    return [A, B, C]
+  },
+
   // The party's room is gone (server restarted, link too old): back to the hub, never into strangers.
   async gone(b) {
     const p = await (await b.createBrowserContext()).newPage()

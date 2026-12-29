@@ -31,6 +31,8 @@ export function createHud({ onAbility, onWindow, onTool }) {
   const light = el('div', 'light', '<i></i><b></b>')
   light.hidden = true
   const edge = el('div', 'edge')
+  const team = el('div', 'team')
+  team.hidden = true
   const prompt = el('div', 'prompt key', '<kbd>E</kbd><b style="font-weight:400"></b><u></u>')
   const hint = el('div', 'hint')
   const notes = el('div', 'notes')
@@ -53,7 +55,7 @@ export function createHud({ onAbility, onWindow, onTool }) {
     abilities[id] = { el: b, until: 0, total: 1 }
   }
   left.append(popups, coins, abilities.push.el, abilities.scare.el)
-  root.append(fear, hit, edge, title, timer, light, dot, left, slot, tools, prompt, hint, notes, net, black)
+  root.append(fear, hit, edge, title, timer, light, team, dot, left, slot, tools, prompt, hint, notes, net, black)
   document.body.append(root)
 
   // Bloxity's toolbar and chat own the top-left corner; on phones the toolbar spans the top.
@@ -78,6 +80,8 @@ export function createHud({ onAbility, onWindow, onTool }) {
     px('--hint-max', room > 360 ? Math.min(430, room - 24) : Math.min(430, w - 32))
   })
 
+  let inTeam = false
+  let teamKey = ''
   let shown = 0
   let target = 0
   let titleTimer = 0
@@ -245,7 +249,23 @@ export function createHud({ onAbility, onWindow, onTool }) {
       })
       while (popups.children.length > 5) popups.firstChild.remove()
     },
-    inHall(on) { for (const a of Object.values(abilities)) a.el.hidden = !on },
+    inHall(on) { for (const a of Object.values(abilities)) a.el.hidden = !on || inTeam },
+    // Push and Scare are for strangers; a team has its own list instead.
+    setTeam(on) { inTeam = on; root.classList.toggle('in-team', on) },
+    // rows: [{ id, name, state, words }] in a fixed order. Touches the page only when something changed.
+    team(rows) {
+      const key = rows.map((r) => `${r.id}|${r.name}|${r.state}`).join('\n')
+      if (key === teamKey) return
+      teamKey = key
+      team.hidden = !rows.length
+      while (team.children.length > rows.length) team.lastChild.remove()
+      rows.forEach((r, i) => {
+        const e = team.children[i] ?? team.appendChild(el('div', '', '<i></i><b></b><span></span>'))
+        e.dataset.s = r.state
+        text(e.children[1], r.name)
+        text(e.children[2], r.words)
+      })
+    },
     cooldown(id, ms) {
       abilities[id].until = performance.now() + ms
       abilities[id].total = ms || 1

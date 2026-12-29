@@ -272,6 +272,7 @@ export async function createHub({ progress = () => {}, wanted = '' } = {}) {
     .on('joined', () => { joinedAt = performance.now(); players.clear(); quality.hold(3) })
     .on('left', () => { players.clear(); pads = null })
     .on('state', (s) => { if (over) return; players.read(s, net.id); readParty() })
+    .on('busy', () => hud.toast('Your friends are in a run. Wait for them here!', 'info'))
     .on('foreign', (id) => { void leave({ run: null, address: id }) })
     .on(S2H.profile, (m) => {
       const first = !store.ready

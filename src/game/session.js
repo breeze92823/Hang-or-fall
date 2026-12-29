@@ -31,6 +31,7 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
   onMessage(S2C.run, async (r) => {
     setRun(r)
     run.hub = r.hub
+    hud.setTeam(r.hub)
     tools.set(r.tools)
     const names = { chained: 'CHAINED', redlight: 'RED LIGHT GREEN LIGHT', hyper: 'HYPER' }
     if (names[r.mode]) hud.title(names[r.mode], { chained: 'Your team is chained together. Wait for each other.', redlight: 'Freeze when it turns red. It sees every move.', hyper: 'Everything is faster. You too.' }[r.mode])
@@ -41,6 +42,21 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     hud.note('Your party\'s room is gone. Back to the hub...')
     if (getRun()) setTimeout(returnToHub, 2600)
   })
+  onMessage('replaced', () => {
+    control.setScripted(ST.dead)
+    hud.net('You are playing in another window. Reload to play here.')
+  })
+  // Who is in the team and how they are doing.
+  const WORDS = { ok: '', safe: 'safe', hang: 'hanging', fallen: 'FALLEN', caught: 'caught', away: 'away', done: 'escaped' }
+  const doing = (p) => (p.away ? 'away' : p.st === ST.caught || p.st === ST.dead ? 'caught' : p.st === ST.hang || p.st === ST.rescuer || p.st === ST.dangle ? 'hang' : inPit(dPos(p.x), dPos(p.z)) && dPos(p.y) < -4 ? 'fallen' : 'safe')
+  let teamIn = 0
+  function updateTeam(dt) {
+    if ((teamIn -= dt) > 0) return
+    teamIn = 0.25
+    const rows = []
+    if (run.hub && net.room?.state?.players) for (const [id, p] of net.room.state.players) if (id !== net.id) { const state = doing(p); rows.push({ id, name: p.name, state, words: WORDS[state] }) }
+    hud.team(rows)
+  }
   onMessage(S2C.spotted, () => {
     cam.addShake(hud.calm ? 0.3 : 0.9)
     sound.play('screech')
@@ -429,6 +445,7 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
       }
       hud.inHall(s.kind !== 'room')
 
+      updateTeam(dt)
       updateRescue(dt)
       updateLight()
       updateDoor()

@@ -1,7 +1,7 @@
 // The page's entry: hub first, then a run, then the hub again. Loads the game only when a run
 // starts (interface.js), so the hub is on screen quickly.
 import * as bloxity from '../core/bloxity.js'
-import { enterRun } from './interface.js'
+import { enterRun, getRun } from './interface.js'
 import * as platform from './platform.js'
 
 const query = new URLSearchParams(location.search)
@@ -21,7 +21,13 @@ else {
   platform.defineBoards()
   addEventListener('pagehide', () => bloxity.teardown())
   let wanted = bloxity.launchRoomId()
-  for (;;) {
+  // The page was reloaded in the middle of a run: straight back to the own seat in the team.
+  const run = getRun()
+  if (run?.seat && wanted) {
+    await enterRun(run, wanted)
+    wanted = null
+  }
+  while (wanted !== null) {
     const { createHub } = await import('./hub.js')
     const hub = await createHub({ progress, wanted })
     wanted = '' // an invite counts once

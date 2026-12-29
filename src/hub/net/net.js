@@ -66,6 +66,7 @@ export function createNet({ options, wanted = '' }) {
         if (id === wanted) { net.foreign = id; emit('foreign', id); throw STOP }
       } catch (err) {
         if (err === STOP) throw err // else gone or full: normal matchmaking
+        if (err?.code === 4403) emit('busy') // that team is already in a run (HallRoom REFUSED)
       }
     }
     const local = localServer()
