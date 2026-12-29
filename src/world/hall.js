@@ -4,6 +4,7 @@ import { COLORS as C, LOOK } from '../config.js'
 import { HALL, layout, gridX, gridZ, laddersOf, openingOf, pillarsOf, pitEnd, pitStart } from '../shared/layout.js'
 import { PipeNet } from '../shared/pipes.js'
 import { mulberry32 } from '../shared/rules.js'
+import { bakeLoose, createHazardView, pipeTint } from './hazardView.js'
 import { Baker } from './baker.js'
 import { archColliders, archPanel, boxC, cylC, tubeLamp } from './shapes.js'
 import { LAYER } from './textures.js'
@@ -22,7 +23,7 @@ export function hallLamps(section) {
     for (const x of xs) {
       const shift = row % 2 ? 2.7 : -2.7
       const px = Math.abs(x) > 30 ? x : x + shift
-      out.push({ x: px, y: HALL.height, z: section.z0 + z + (rnd() - 0.5) * 2, along: rnd() < 0.6 ? 'x' : 'z', flicker: rnd() < 0.16 })
+      out.push({ x: px, y: HALL.height, z: section.z0 + z + (rnd() - 0.5) * 2, along: rnd() < 0.6 ? 'x' : 'z', flicker: rnd() < 0.16, off: rnd() > (LOOK.hall.lit ?? 1) })
     }
   })
   return out
@@ -43,7 +44,7 @@ export function* buildHall(ctx, section) {
   const env = {
     ambient: LOOK.hall.ambient,
     up: LOOK.hall.up,
-    lamps: lamps.map((l) => ({ x: l.x, y: l.y - 0.75, z: l.z, color: '#ffedc2', power: 2.8, reach: 4.7, max: 21, flicker: l.flicker })),
+    lamps: lamps.filter((l) => !l.off).map((l) => ({ x: l.x, y: l.y - 0.75, z: l.z, color: LOOK.hall.lamp, power: LOOK.hall.lampPower, reach: 4.7, max: 21, flicker: l.flicker })),
     ao: (x, y, z, nx, ny, nz) => {
       const near = (d, f) => (f > 0.8 ? 1 : 0.66 + 0.34 * Math.min(1, Math.max(0, d) / 2.4))
       const inside = z < p0 + 0.01 && z > p1 - 0.01
@@ -60,7 +61,7 @@ export function* buildHall(ctx, section) {
   // Floor of the pit, ceiling.
   b.quad([-X, F, p0], [X, F, p0], [X, F, p1], [-X, F, p1], [0, 1, 0], { layer: LAYER.panel, color: C.floorPanel, step: 2 })
   yield
-  b.quad([-X, H, z0], [X, H, z0], [X, H, z1], [-X, H, z1], [0, -1, 0], { ...concrete, color: '#e2ca8c', step: 1.9 })
+  b.quad([-X, H, z0], [X, H, z0], [X, H, z1], [-X, H, z1], [0, -1, 0], { ...concrete, color: C.ceilingHall, step: 1.9 })
   yield
   // Platforms: grating, edge beam, concrete side down to the floor.
   for (const [a, e, s] of [[z0, p0, -1], [z1, p1, 1]]) {
@@ -100,13 +101,15 @@ export function* buildHall(ctx, section) {
   for (const [i, j, fx, fz, tx, tz] of maze.arrows) arrow(b, gridX(i), z0 + gridZ(j), Math.atan2(fz, fx), tx * -fz + tz * fx, r + 0.012)
   yield
 
-  for (const l of lamps) tubeLamp(b, l.x, l.y, l.z, l.along)
+  for (const l of lamps) tubeLamp(b, l.x, l.y, l.z, l.along, l.off)
 
   yield* buildPipes(b, net, maze)
   for (const l of laddersOf(section)) ladder(b, l, colliders)
+  bakeLoose(b, net, R)
   yield* b.finish(group, materials.world)
   ctx.net = net
-  ctx.lamps = lamps
+  ctx.lamps = lamps.filter((l) => !l.off)
+  ctx.hazards = createHazardView(ctx, net, maze, section)
 }
 
 // Painted arrow that follows the round pillar. `turn` = +1/-1: which way round it points.
@@ -144,12 +147,22 @@ function hanger(b, x, y, z) {
 
 function* buildPipes(b, net, maze) {
   const rnd = mulberry32(maze.seed)
-  const pipe = { ...metal(C.pipe), sides: 10 }
+  const plainPipe = { ...metal(C.pipe), sides: 10 }
   const joint = { ...metal(C.joint), sides: 12 }
   const cuff = (p, q, r = R + 0.045) => b.tube(p, q, r, { ...joint, caps: 'ab' })
   for (const p of net.pipes) {
     if (p.id % 12 === 11) yield
     const { A, B, dx, dz } = p
+    if (p.rust || p.mover) continue // meshes of their own (hazardView.js)
+    const tint = pipeTint(p)
+    const pipe = tint ? { ...plainPipe, color: tint } : plainPipe
+    if (p.steam) {
+      // The vent: a red wheel and a nozzle.
+      const v = net.pointAt(p, p.steam[1])
+      b.box(v.x, v.y - 0.2, v.z, 0.1, 0.09, 0.1, metal('#8f2a1c'))
+      b.tube([v.x, v.y - 0.28, v.z], [v.x, v.y - 0.4, v.z], 0.05, { ...metal('#3a3a38'), r1: 0.11, sides: 8 })
+      cuff([v.x - dx * 0.16, v.y, v.z - dz * 0.16], [v.x + dx * 0.16, v.y, v.z + dz * 0.16], R + 0.06)
+    }
     if (!p.bend) b.tube([A.x, A.y, A.z], [B.x, B.y, B.z], R, { ...pipe, rings: Math.max(1, Math.round(p.len / 1.9)) })
     else {
       // Z bend: two level runs joined by a riser with elbows and flanges.
@@ -176,7 +189,9 @@ function* buildPipes(b, net, maze) {
       cuff([x - dx * 0.09, A.y, z - dz * 0.09], [x + dx * 0.09, A.y, z + dz * 0.09])
     }
   }
+  const moving = new Set(net.movers.flatMap((m) => m.ends.map(([n]) => n)))
   for (const n of net.nodes) {
+    if (moving.has(n)) continue
     if (n.id % 20 === 19) yield
     const dirs = n.pipes.map((p) => (p.A === n ? [p.dx, p.dz] : [-p.dx, -p.dz]))
     const [d] = dirs

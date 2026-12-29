@@ -42,7 +42,10 @@ export class Baker {
   at(x, z) {
     const key = this.fixedCell ?? `${Math.floor(x / this.cx)},${Math.floor(z / this.cz)}`
     this.cell = this.cells.get(key)
-    if (!this.cell) this.cells.set(key, (this.cell = new Cell()))
+    if (!this.cell) {
+      this.cells.set(key, (this.cell = new Cell()))
+      this.cell.name = this.fixedCell ?? ''
+    }
     return this.cell
   }
 
@@ -295,6 +298,7 @@ export class Baker {
       geo.boundingSphere = box.getBoundingSphere(new Sphere())
       const mesh = new Mesh(geo, material)
       mesh.matrixAutoUpdate = false
+      if (c.name) mesh.name = c.name
       parent.add(mesh)
       yield
     }

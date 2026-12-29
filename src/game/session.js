@@ -1,6 +1,6 @@
 // The rules as the player experiences them: runs, clears, being caught, rescues, Push and
 // Scare. The server decides all of it (server: HallRoom.ts); this file shows it.
-import { BoxGeometry, CylinderGeometry, Mesh, MeshLambertMaterial, Quaternion, Vector3 } from 'three'
+import { BoxGeometry, Color, CylinderGeometry, Mesh, MeshLambertMaterial, Quaternion, Vector3 } from 'three'
 import * as bloxity from '../core/bloxity.js'
 import { clearInput, releaseLock } from '../core/input.js'
 import * as cam from '../player/camera.js'
@@ -16,6 +16,7 @@ import { ROOM } from '../shared/layout.js'
 import { getRun, returnToHub } from '../hub/interface.js'
 import { LIGHT } from '../shared/run.js'
 import { stageOf } from '../shared/stages.js'
+import { finishFx, styleOf } from './style.js'
 import { setRun, tune } from './tune.js'
 import { withHallFog } from '../world/material.js'
 import { loadAround, loaded, netAt, onSectionReady, setGapRule, setStage, stage } from '../world/world.js'
@@ -75,10 +76,16 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
   const WORDS = { ok: '', safe: 'safe', hang: 'hanging', fallen: 'FALLEN', caught: 'caught', away: 'away', done: 'finished' }
   const doing = (p) => (p.away ? 'away' : p.done ? 'done' : p.st === ST.caught || p.st === ST.dead ? 'caught' : p.st === ST.hang || p.st === ST.rescuer || p.st === ST.dangle ? 'hang' : inPit(dPos(p.x), dPos(p.z)) && dPos(p.y) < -4 ? 'fallen' : 'safe')
   let teamIn = 0
+  const partied = new Set()
   function updateTeam(dt) {
     if ((teamIn -= dt) > 0) return
     teamIn = 0.25
     const rows = []
+    // Somebody just finished: their own little party.
+    if (net.room?.state?.players) for (const [id, p] of net.room.state.players) {
+      if (p.done && !partied.has(id)) { const at = posOf(id); if (at) finishFx(fx, p, at) }
+      p.done ? partied.add(id) : partied.delete(id)
+    }
     if (run.hub && net.room?.state?.players) for (const [id, p] of net.room.state.players) if (id !== net.id) { const state = doing(p); rows.push({ id, name: p.name, state, words: WORDS[state] }) }
     const go = net.room?.state?.go ?? 0
     if (go && !finished) rows.unshift({ id: 'go', name: `Moving on: ${go}s`, state: `go${go}`, words: 'hurry!' })
@@ -270,6 +277,7 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
 
   // --- Rescue ------------------------------------------------------------------------------------------------
   let rescue = null // { h, t, phase, time, total, from, to }
+  const HEMP = new Color('#c79a55')
   const ropeMat = withHallFog(new MeshLambertMaterial({ color: '#c79a55' }))
   const rope = new Mesh(new CylinderGeometry(0.028, 0.028, 1, 6, 1).translate(0, 0.5, 0), ropeMat)
   const knot = new Mesh(new BoxGeometry(0.11, 0.09, 0.11), ropeMat)
@@ -356,6 +364,7 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     const end = rescue.phase === 'start' ? B.lerpVectors(reachH, reachT, ease(k)) : B.copy(reachT)
     const len = reachH.distanceTo(end)
     rope.visible = knot.visible = len > 0.12
+    ropeMat.color.copy(styleOf(net.room?.state?.players?.get(rescue.h)).rope?.colors[0] ?? HEMP)
     if (rope.visible) {
       rope.position.copy(end)
       rope.scale.set(1, len, 1)

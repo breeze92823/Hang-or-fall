@@ -50,7 +50,7 @@ for (const [name, w, h, mobile] of SIZES) {
   })
   await sleep(300)
   await check('tools')
-  await p.evaluate(() => { __game.hud.setLight(0); document.querySelector('.hub-exit').remove(); __game.hud.escaped({ time: 754321, gained: 231, best: true, onHub() {}, onAgain() {} }) })
+  await p.evaluate(() => { __game.hud.setLight(0); document.querySelector('.hub-exit').remove(); __game.hud.setTeam(true); __game.hud.finished({ info: { code: '8-5', par: 1290 }, ms: 754321, stars: 5, had: 1, gained: 231, best: true, next: { n: 48, ok: true, need: 0 }, nextInfo: { code: '8-6' }, onHub() {}, onVote() {} }).votes({ mine: 1, voted: 2, of: 6, left: 41 }) })
   await sleep(450)
   await check('escaped')
   await p.evaluate(() => { __game.hud.closeWindow(); __game.hud.toHub('lobby', { onHub() {} }) })
@@ -60,7 +60,7 @@ for (const [name, w, h, mobile] of SIZES) {
   await p.evaluate(() => __game.hud.toHub('shop', { canWatch: true, onWatch() {}, onHub() {} }))
   await sleep(450)
   await check('window')
-  await p.evaluate(() => { __game.hud.closeWindow(); __game.hud.death({ time: 754321, rooms: 1, best: 201234, revive: true, onRespawn() {}, onRevive() {} }).count(4) })
+  await p.evaluate(() => { __game.hud.closeWindow(); __game.hud.death({ time: 754321, stage: { code: '8-5', par: 1290 }, revive: true, onRespawn() {}, onRevive() {} }).count(4) })
   await sleep(450)
   await check('death')
   if (problems.length) bad++

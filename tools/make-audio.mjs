@@ -160,6 +160,12 @@ put('chain', [0, 0.05, 0.11, 0.16, 0.24, 0.33].reduce((o, at, i) => add(o, metal
 put('red', make(0.7, (t) => (Math.sign(Math.sin(TAU * 220 * t)) + Math.sign(Math.sin(TAU * 233 * t))) * 0.3 * Math.min(1, t * 60) * Math.min(1, (0.7 - t) * 8)).map(biquad('lp', 1500)), 0.6)
 put('green', add(add(buf(0.6), bell(72, 0.14)), bell(79, 0.2), 0.1), 0.5)
 
+// The dangers of the later worlds: steam, breaking rust, water, ice.
+put('hiss', (() => { const a = biquad('hp', 2400, 0.7); const b = biquad('bp', 5200, 0.8); return make(1.75, (t) => { const n = noise(); return (a(n) * 0.7 + b(n)) * Math.min(1, t * 18) * Math.min(1, (1.75 - t) * 3.2) * (0.85 + 0.15 * Math.sin(t * 61)) }) })(), 0.55)
+put('crack', room(add(add(add(buf(1.1), hiss(0.12, 'bp', 1700, 0.8, 0.001, 0.02), 0, 2.4), metal(0.9, 172, PIPE, 0.2, 1), 0.02, 1), metal(0.5, 640, GRATE, 0.07, 1.4), 0.09, 0.7), 0.35, 1.4, 0.35, 0.7), 0.9)
+put('splash', (() => { const k = sweep('bp', (t) => 700 + 1500 * Math.exp(-t * 14), 1.1); return make(0.36, (t) => k(noise(), t) * env(t, 0.012, 0.075) + 0.3 * Math.sin(TAU * (420 + 900 * t) * t) * env(t, 0.03, 0.04)) })(), 0.5)
+put('frost', [0, 0.05, 0.12, 0.16, 0.25].reduce((o, at, i) => add(o, metal(0.12, 2600 + ((i * 531) % 1500), [1, 1.6, 2.4], 0.014, 1.5), at, 0.8), buf(0.4)), 0.45)
+
 // --- Loops ------------------------------------------------------------------------------------------------
 // Notes are written into a ring, so the end flows into the start.
 class Loop {

@@ -1,21 +1,34 @@
-// Generates src/shared/mazes.js. Deterministic: same SPECS, same file.
-//   node tools/gen-maze.mjs            search the seeds and write the file
-// Layout constants (pitch, rows, pillars) come from src/shared/layout.js.
-import { writeFileSync } from 'node:fs'
+// The hall generator: a winding maze of pipes with one way out. Deterministic: same spec and seed,
+// same hall. Used by gen-stages.mjs, which picks the best of many seeds.
+//
+// What a stage file (src/shared/stages/NN.js) holds. Hall-local metres: x across, z from 0
+// (entrance wall) going negative, y above the platform.
+//   rows   how deep the hall is, in pipe rows
+//   nodes  [x, z, y, type]  j = joint, g = gap end, e = open end, p = ends in a pillar
+//   pipes  [nodeA, nodeB]   always along x or z; a height difference is drawn as a Z bend
+//   jumps  [nodeA, nodeB]   gaps meant to be jumped
+//   pillars [col, row]      grid cells holding a pillar
+//   arrows [col, row, faceX, faceZ, dirX, dirZ]  painted arrow: pillar, side it is on, way it points
+//   exit   node over the far platform; route = main route (node ids), for the checker only
+//   rust   [pipe]           break under anybody who hangs on them too long
+//   ice    [pipe]           hands slip off when you stop
+//   steam  [pipe, metres along it, phase 0..1]
+//   movers [pipe, dirX, dirZ, swing, period, phase]   pipes that shuttle back and forth
 import { HALL, gridX, gridZ } from '../src/shared/layout.js'
+import { SHUTTLE } from '../src/shared/hazards.js'
 import { mulberry32 } from '../src/shared/rules.js'
 
 const C = HALL.cols
-const R = HALL.rows
+const PITCH = HALL.pitch
 const LEVELS = [2.65, 3.1, 3.55]
-const isPillar = (i, j) => i % 3 === 1 && j % 3 === 1
+export const PILLARS = {
+  grid: (i, j) => i % 3 === 1 && j % 3 === 1,
+  stagger: (i, j) => j % 3 === 1 && i % 3 === (Math.floor(j / 3) % 2 ? 2 : 1) && i < C - 1,
+  sparse: (i, j) => j % 3 === 1 && i % 6 === (Math.floor(j / 3) % 2 ? 4 : 1),
+  wide: (i, j) => i % 4 === 1 && j % 4 === 2,
+}
 const id = (i, j) => j * C + i
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
-
-const SPECS = [
-  { title: 'PILLAR HALL', tip: 'Jump from pipe to pipe. Stay above the floor.', seed: 1000, route: [80, 85], straight: 0.46, loops: 2, gaps: 8, branchGaps: 7, gap: [2.5, 2.8], levelChance: 0.4, arrows: 0.95, prune: 0.32, entries: 4 },
-  { title: 'THE DEEP HALL', tip: 'Longer gaps. Fewer arrows. Same hungry floor.', seed: 5000, route: [78, 88], straight: 0.4, loops: 1, gaps: 13, branchGaps: 9, gap: [2.8, 3.15], levelChance: 0.62, arrows: 0.72, prune: 0.22, entries: 3 },
-]
 
 function bfs(adj, sources, target) {
   const dist = new Map(sources.map((s) => [s, 0]))
@@ -32,7 +45,10 @@ function bfs(adj, sources, target) {
   return path
 }
 
-function attempt(spec, seed) {
+// One try at a hall. Null when it does not work out: the caller tries the next seed.
+export function attempt(spec, seed) {
+  const R = spec.rows
+  const isPillar = PILLARS[spec.pillars ?? 'grid']
   const rnd = mulberry32(seed)
   const pick = (a) => a[Math.floor(rnd() * a.length)]
   const cells = []
@@ -126,6 +142,28 @@ function attempt(spec, seed) {
     valid.delete(u)
     prune--
   }
+
+  // Moving pipes: two straight links of the route become one wide gap with a piece shuttling in it.
+  const shuttles = []
+  const busy = new Set()
+  if (spec.movers) {
+    const stride = path.length / spec.movers
+    for (let g = 0; g < spec.movers; g++) for (let k = Math.max(3, Math.floor(g * stride + rnd() * stride * 0.5)); k < Math.min(path.length - 4, (g + 1) * stride); k++) {
+      const [a, m, b] = [path[k - 1], path[k], path[k + 1]]
+      if (m - a !== b - m || adj.get(m).size !== 2 || busy.has(a) || busy.has(b) || busy.has(m)) continue
+      for (const q of [a, m, b]) busy.add(q)
+      shuttles.push([a, m, b])
+      break
+    }
+    if (shuttles.length < spec.movers) return null
+    for (const [a, m, b] of shuttles) {
+      unlink(a, m)
+      unlink(m, b)
+      adj.delete(m)
+      valid.delete(m)
+      path.splice(path.indexOf(m), 1)
+    }
+  }
   const nodesLeft = cells.filter((c) => valid.has(c))
 
   // Heights: a few patches of high and low pipes; neighbours differ by one level at most.
@@ -142,6 +180,7 @@ function attempt(spec, seed) {
       if (Math.hypot(di, dj) <= r && !fixed(c)) level.set(c, l)
     }
   }
+  for (const [a, , b] of shuttles) level.set(a, 1), level.set(b, 1)
   for (let pass = 0; pass < 4; pass++) for (const c of nodesLeft) for (const n of adj.get(c)) if (Math.abs(level.get(c) - level.get(n)) > 1) level.set(c, 1)
 
   // --- Emit nodes and pipes -------------------------------------------------------------
@@ -157,10 +196,10 @@ function attempt(spec, seed) {
   // Gaps: straight links broken in the middle, never next to each other.
   const gapLinks = new Set()
   const key = (a, b) => (a < b ? `${a},${b}` : `${b},${a}`)
-  const used = new Set()
+  const used = new Set(busy) // no gap next to a moving pipe
   const canGap = (a, b) => level.get(a) === level.get(b) && !used.has(a) && !used.has(b)
   const addGap = (a, b) => (gapLinks.add(key(a, b)), used.add(a), used.add(b))
-  const steps = path.slice(1).map((v, k) => [path[k], v])
+  const steps = path.slice(1).map((v, k) => [path[k], v]).filter(([a, b]) => adj.get(a).has(b))
   const stride = steps.length / spec.gaps
   let made = 0
   for (let g = 0; g < spec.gaps; g++) {
@@ -177,8 +216,9 @@ function attempt(spec, seed) {
     addGap(a, b)
     n++
   }
+  const linkPipe = new Map()
   for (const [a, b] of links) {
-    if (!gapLinks.has(key(a, b))) { pipes.push([at.get(a), at.get(b)]); continue }
+    if (!gapLinks.has(key(a, b))) { linkPipe.set(key(a, b), pipes.push([at.get(a), at.get(b)]) - 1); continue }
     const w = spec.gap[0] + rnd() * (spec.gap[1] - spec.gap[0])
     const [ax, az] = pos(a)
     const [bx, bz] = pos(b)
@@ -190,9 +230,47 @@ function attempt(spec, seed) {
     jumps.push([g1, g2])
   }
 
+  const movers = []
+  for (const [a, , b] of shuttles) {
+    const [ax, az] = pos(a)
+    const [bx, bz] = pos(b)
+    const len = Math.hypot(bx - ax, bz - az)
+    const [ux, uz] = [(bx - ax) / len, (bz - az) / len]
+    const mid = len / 2
+    const P = (s, t) => add(ax + ux * s, az + uz * s, LEVELS[1], t)
+    pipes.push([at.get(a), P(SHUTTLE.stub, 'g')], [P(len - SHUTTLE.stub, 'g'), at.get(b)])
+    const id = pipes.push([P(mid - SHUTTLE.half, 'g'), P(mid + SHUTTLE.half, 'g')]) - 1
+    movers.push([id, round(ux), round(uz), SHUTTLE.swing, round(SHUTTLE.period * (0.92 + rnd() * 0.16)), round(rnd())])
+  }
+
+  // What makes a pipe dangerous: most of it on the way through, some of it elsewhere.
+  const onRoute = steps.map(([a, b]) => linkPipe.get(key(a, b))).filter((id, k) => id !== undefined && k > 2)
+  const offRoute = [...linkPipe.values()].filter((id) => !onRoute.includes(id))
+  const taken = new Set()
+  const spread = (list, n) => {
+    const out = []
+    for (let g = 0; g < n; g++) {
+      const from = Math.floor((g * list.length) / n)
+      const to = Math.floor(((g + 1) * list.length) / n)
+      for (let k = 0; k < 14; k++) {
+        const id = list[from + Math.floor(rnd() * (to - from))]
+        if (id === undefined || taken.has(id)) continue
+        taken.add(id)
+        out.push(id)
+        break
+      }
+    }
+    return out
+  }
+  const flat = (id) => nodes[pipes[id][0]][2] === nodes[pipes[id][1]][2]
+  const both = (n) => [...spread(onRoute, n), ...spread(offRoute, Math.round(n * 0.7))].sort((x, y) => x - y)
+  const rust = both(spec.rust ?? 0)
+  const steam = both(spec.steam ?? 0).filter(flat).map((id) => [id, round(PITCH * (0.38 + rnd() * 0.24)), round(rnd())])
+  const ice = both(spec.ice ?? 0)
+
   // Stubs into pillars: at most two per pillar, on opposite sides (dead ends, monster climbs).
   const pillars = []
-  for (let j = 1; j < R; j += 3) for (let i = 1; i < C; i += 3) pillars.push([i, j])
+  for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) if (isPillar(i, j)) pillars.push([i, j])
   for (const [i, j] of pillars) {
     const axis = rnd() < 0.5 ? 0 : 2
     for (const [di, dj] of [DIRS[axis], DIRS[axis + 1]]) {
@@ -244,40 +322,6 @@ function attempt(spec, seed) {
   }
   for (const list of perPillar.values()) for (const c of list) if (rnd() < spec.arrows) arrows.push([...c.p, ...c.f, ...c.t])
 
-  return { title: spec.title, tip: spec.tip, seed, nodes, pipes, jumps, pillars, arrows, exit: exitEnd, exitCol: exit % C, route: path.map((c) => at.get(c)), quality: path.length }
+  return { rows: R, title: spec.title, tip: spec.tip, seed, ...(movers.length && { movers }), ...(rust.length && { rust }), ...(steam.length && { steam }), ...(ice.length && { ice }), nodes, pipes, jumps, pillars, arrows, exit: exitEnd, exitCol: exit % C, route: path.map((c) => at.get(c)) }
 }
 
-const mazes = SPECS.map((spec) => {
-  let best = null
-  for (let s = 0; s < 6000; s++) {
-    const m = attempt(spec, spec.seed + s)
-    if (!m) continue
-    // Prefer winding routes that cross the hall and leave the exit away from the middle.
-    const xs = m.route.map((n) => m.nodes[n][0])
-    let sweep = 0
-    for (let k = 1; k < xs.length; k++) sweep += Math.abs(xs[k] - xs[k - 1])
-    const score = sweep / 10 + Math.min(m.arrows.length, 30)
-    if (!best || score > best.score) best = { ...m, score }
-  }
-  if (!best) throw new Error(`no maze found for ${spec.title}`)
-  const { score, quality, ...data } = best
-  console.log(`${spec.title}: seed ${data.seed}, route ${quality} nodes, ${data.pipes.length} pipes, ${data.jumps.length} gaps, ${data.arrows.length} arrows (score ${score.toFixed(1)})`)
-  return data
-})
-
-const row = (a) => JSON.stringify(a)
-const text = mazes
-  .map((m) => `  {\n    title: ${row(m.title)},\n    tip: ${row(m.tip)},\n    seed: ${m.seed},\n    nodes: ${row(m.nodes)},\n    pipes: ${row(m.pipes)},\n    jumps: ${row(m.jumps)},\n    pillars: ${row(m.pillars)},\n    arrows: ${row(m.arrows)},\n    exit: ${m.exit},\n    route: ${row(m.route)},\n  },`)
-  .join('\n')
-writeFileSync(
-  new URL('../src/shared/mazes.js', import.meta.url),
-  `// Generated by tools/gen-maze.mjs -- edit the SPECS there, or replace a hall with hand-made data.
-// Hall-local metres: x across, z from 0 (entrance wall) going negative, y above the platform.
-//   nodes  [x, z, y, type]  j = joint, g = gap end, e = open end, p = ends in a pillar
-//   pipes  [nodeA, nodeB]   always along x or z; a height difference is drawn as a Z bend
-//   jumps  [nodeA, nodeB]   gaps meant to be jumped
-//   pillars [col, row]      grid cells holding a pillar
-//   arrows [col, row, faceX, faceZ, dirX, dirZ]  painted arrow: pillar, side it is on, way it points
-//   exit   node over the far platform; route = main route (node ids), for the checker only
-export const MAZES = [\n${text}\n]\n`,
-)

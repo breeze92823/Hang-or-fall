@@ -439,3 +439,9 @@ html:has(.hubui), html:has(.hubui) body { margin: 0; height: 100%; overflow: hid
 .res3 .on { color: #ffd62e; -webkit-text-stroke: 0.03em #3b2a14; }
 .res3 .old { color: #c99a2c; }
 .wstars { display: grid; gap: 0.6em; }
+
+.cp .map { background-blend-mode: multiply; isolation: isolate; }
+.cp .map::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--tint, transparent); mix-blend-mode: color; }
+.cp .map::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--tint, transparent); opacity: 0.45; mix-blend-mode: multiply; }
+
+.sty { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8, transparent 40%), conic-gradient(var(--c1), var(--c2), var(--c3), var(--c1)); box-shadow: 0 0 0 0.16em #10242b, 0 0 1em var(--c1); }

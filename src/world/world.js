@@ -4,7 +4,8 @@ import { Group } from 'three'
 import { GRAPHICS_PRESETS, LOOK } from '../config.js'
 import { RAPIER, removeCollider, world as physics } from '../core/physics.js'
 import { layout, sectionAt, setLayout } from '../shared/layout.js'
-import { loadStage } from '../shared/stages.js'
+import { loadStage, worldOf } from '../shared/stages.js'
+import { applyLook } from './looks.js'
 import { createDecalMaterial, createFogDome, createWorldMaterial, worldUniforms } from './material.js'
 import { paintLayers } from './textures.js'
 import { paintDecals } from './decals.js'
@@ -38,6 +39,7 @@ export async function setStage(n) {
   const maze = await loadStage(n)
   dropHall()
   setLayout(maze)
+  applyLook(worldOf(n).id)
   stage = n
   return true
 }
@@ -193,6 +195,7 @@ export function updateWorld(dt, camera, z, { reducedMotion = false, time = 0 } =
     if (!ctx.ready) continue
     if (ctx.hidden.length) ctx.hidden.splice(0, 2)
     for (const m of ctx.group.children) {
+      if (m.userData.off) { m.visible = false; continue }
       if (ctx.hidden.includes(m)) {
         m.visible = false
         continue

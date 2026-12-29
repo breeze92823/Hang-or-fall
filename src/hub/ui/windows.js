@@ -1,6 +1,6 @@
 // All windows except Create Party. One is open at a time; each is a function that draws itself
 // from the save, and is drawn again when the save changes.
-import { DIFFICULTIES, GIFTS, LOADOUT, MODES, SEASON, SHOP, TOOLS, UPGRADES, VIDEO_COINS, applied, byId, toolText, upgradePrice } from '../shared/config.js'
+import { DIFFICULTIES, GIFTS, LOADOUT, MODES, SEASON, SHOP, STYLES, STYLE_KINDS, TOOLS, UPGRADES, VIDEO_COINS, applied, byId, toolText, upgradePrice } from '../shared/config.js'
 import { LAST_STAGE, WORLDS, STAGES, countStars, highestCleared, nextStage, stageCoins, stageOf, totalStars } from '../../shared/stages.js'
 import * as bloxity from '../../core/bloxity.js'
 import * as platform from '../platform.js'
@@ -50,8 +50,17 @@ export function createWindows(root, api) {
         const own = (d.id === 'cash2' && s.cash2) || (d.id === 'slot4' && s.slots >= LOADOUT.max)
         return `<div class="card deal ${own ? 'on' : ''}" data-card="${d.id}"><span class="ic">${I.SHOP_ICON[d.id]}</span><div><h3 class="t">${d.name}</h3><p class="s">${d.text}</p></div>${own ? `<button class="btn teal" disabled>${T('OWNED')}</button>` : buyButton(store, d.price, `shop:${d.id}:0`)}</div>`
       }).join('')}
+        <div class="card deal"><span class="ic">${I.GIFT}</span><div><h3 class="t">STYLE</h3><p class="s">Grip effects, ropes and finish shows. Just for looks.</p></div><button class="btn teal" data-go="style">${T('OPEN')}</button></div>
         <div class="card deal"><span class="ic">${I.HORN}</span><div><h3 class="t">EQUIPMENT</h3><p class="s">Tools that lure, stun and save.</p></div><button class="btn teal" data-go="equipment">${T('OPEN')}</button></div>
         <div class="card deal"><span class="ic">${I.UP}</span><div><h3 class="t">UPGRADES</h3><p class="s">Permanent boosts, three levels each.</p></div><button class="btn teal" data-go="upgrades">${T('OPEN')}</button></div></div></div>`,
+    },
+    style: {
+      title: 'STYLE', icon: I.GIFT, note: 'Only looks, never an advantage. Your whole team sees them.',
+      body: (s) => `<div class="wb">${Object.entries(STYLE_KINDS).map(([kind, name]) => `<p class="lead s" style="margin:0.9em 0 0.6em">${name}</p><div class="grid two">${STYLES.filter((q) => q.kind === kind).map((q) => {
+        const own = s.styles.includes(q.id)
+        const on = s.wear[kind] === q.id
+        return `<div class="card deal ${on ? 'on' : ''}" data-card="${q.id}"><span class="ic sty" style="--c1:${q.colors[0]};--c2:${q.colors[1] ?? q.colors[0]};--c3:${q.colors[2] ?? q.colors[0]}"></span><div><h3 class="t">${q.name}</h3><p class="s">${q.text}</p></div>${own ? `<button class="btn ${on ? '' : 'green'}" data-wear="${kind}:${on ? '' : q.id}">${T(on ? 'TAKE OFF' : 'WEAR')}</button>` : buyButton(store, q.price, `style:${q.id}:0`)}</div>`
+      }).join('')}</div>`).join('')}</div>`,
     },
     cash: {
       title: '2X CASH', icon: I.CASH2, slim: true,
@@ -235,6 +244,14 @@ export function createWindows(root, api) {
     if (d.q) { sound('select'); setSetting('quality', d.q); return draw() }
     if (d.buy) return buy(b, d)
     if (d.equip || d.unequip) return equip(b, d.equip, d.unequip)
+    if (d.wear !== undefined) {
+      const [kind, id] = d.wear.split(':')
+      sound('click')
+      b.disabled = true
+      const a = await api.ask('wear', { kind, id })
+      if (!a.ok) { sound('error'); api.toast(REASON[a.reason] ?? 'That did not work.', 'bad') }
+      return draw()
+    }
     if (d.invite) {
       sound('click')
       b.disabled = true

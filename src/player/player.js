@@ -4,10 +4,11 @@
 import { inputState } from '../core/input.js'
 import { RAPIER, alpha, onTick, world } from '../core/physics.js'
 import { PHYSICS } from '../config.js'
-import { HALL, ROOM, laddersOf, pitEnd, pitStart, sectionAt } from '../shared/layout.js'
+import { HALL, ROOM, layout, laddersOf, pitEnd, pitStart, sectionAt } from '../shared/layout.js'
 import { HANG, MOVE, ST } from '../shared/rules.js'
 import { netAt, sectionReady } from '../world/world.js'
 import { getYaw, syncYaw } from './camera.js'
+import { FLOOD, ICE } from '../shared/hazards.js'
 import { CHAIN } from '../shared/run.js'
 import { tune } from '../game/tune.js'
 import { Hands } from './hands.js'
@@ -165,7 +166,8 @@ function step(dt) {
 function moveStep(dt) {
   const p = player.position
   const v = player.velocity
-  const speed = MOVE.walkSpeed * (player.stun > 0 ? 0.25 : 1)
+  const wet = layout.maze?.flood && p.y < HALL.floorY + 1
+  const speed = MOVE.walkSpeed * (player.stun > 0 ? 0.25 : 1) * (wet ? FLOOD.walk : 1)
   guided = player.grounded ? 0 : Math.max(0, guided - dt)
   // A stick held roughly the way you jumped must not bend the jump away from its pipe.
   const steer = guided > 0 && wish.x * guide.x + wish.z * guide.z > 0.55 * wish.m ? 0.06 : 1
@@ -222,7 +224,7 @@ function moveStep(dt) {
     stride += flat * dt
     if (stride > 1.55) {
       stride = 0
-      emit('step', flat)
+      emit(wet ? 'splash' : 'step', flat)
     }
   }
   if (!modeFirst() && wish.m > 0.05) turnTo(Math.atan2(wish.x, wish.z), 11 * dt)
@@ -297,9 +299,9 @@ function hangStep(dt) {
   const moving = Math.abs(target) > 0.05
   player.rush = moving && Math.sign(target) === Math.sign(player.along) ? Math.min(1, player.rush + dt / HANG.rushTime) : Math.max(0, player.rush - dt * 3)
   const load = player.mates.some((q) => q.dangle) ? CHAIN.drag : 1 // a teammate hangs on you
-  const top = (HANG.speed + (HANG.rushSpeed - HANG.speed) * player.rush) * load
+  const top = (HANG.speed + (HANG.rushSpeed - HANG.speed) * player.rush) * load * (pipe.ice ? ICE.faster : 1)
   const goal = target * top
-  const rate = (moving ? HANG.accel : HANG.decel) * dt
+  const rate = (pipe.ice ? (moving ? ICE.accel : ICE.decel) : moving ? HANG.accel : HANG.decel) * dt
   const before = player.along
   player.along += Math.max(-rate, Math.min(rate, goal - player.along))
 
@@ -406,7 +408,7 @@ function hangStep(dt) {
 function bestExit(node, current, wx, wz, min) {
   let best = null
   for (const q of node.pipes) {
-    if (q === current) continue
+    if (q === current || q.off) continue
     const s = q.A === node ? 1 : -1
     const dot = (q.dx * wx + q.dz * wz) * s
     if (dot > min && (!best || dot > best.dot)) best = { pipe: q, dot }
@@ -471,7 +473,7 @@ function aimJump(net, from, p, dx, dz) {
   const hy = p.y + HANG.reach
   let best = null
   for (const q of net.pipes) {
-    if (q === from) continue
+    if (q === from || q.off) continue
     for (const probe of [2.2, 3.2, 4.0]) {
       const s = Math.min(q.maxS, Math.max(q.minS, (p.x + dx * probe - q.A.x) * q.dx + (p.z + dz * probe - q.A.z) * q.dz))
       const tx = q.A.x + q.dx * s - p.x

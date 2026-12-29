@@ -121,6 +121,10 @@ export class Effects {
   flakes(x, y, z, n = 4) {
     for (let k = this.count(n); k > 0; k--) this.spawn(x + rnd(0.15), y - 0.1, z + rnd(0.15), rnd(0.4), -0.2, rnd(0.4), 0.7 + Math.random() * 0.5, 0.022 + Math.random() * 0.02, 0, 6, RUST, 0.9)
   }
+  // Styles from the hub: `colors` = three Colors.
+  styled(x, y, z, colors, n = 7, up = 0.5, wide = 1.1, life = 0.8, size = 0.04, fall = 2.4) {
+    for (let k = this.count(n); k > 0; k--) this.spawn(x + rnd(0.12), y, z + rnd(0.12), rnd(wide), up * (0.4 + Math.random()), rnd(wide), life * (0.6 + Math.random() * 0.7), size * (0.7 + Math.random() * 0.7), -size * 0.3, fall, colors[Math.floor(Math.random() * colors.length)], 0.95)
+  }
   sparks(x, y, z, n = 14) {
     for (let k = this.count(n); k > 0; k--) this.spawn(x + rnd(0.1), y, z + rnd(0.1), rnd(2.4), 0.6 - Math.random() * 2, rnd(2.4), 0.35 + Math.random() * 0.5, 0.035 + Math.random() * 0.02, -0.03, 11, SPARK, 1)
   }

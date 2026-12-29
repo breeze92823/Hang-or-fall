@@ -82,16 +82,16 @@ export function boxLamp(b, x, y, z, hx, hz) {
 }
 
 // Flush ceiling lamp with two tubes, long side along x or z.
-export function tubeLamp(b, x, y, z, along = 'x', half = 1.35, wide = 0.42) {
+export function tubeLamp(b, x, y, z, along = 'x', dead = false, half = 1.35, wide = 0.42) {
   const X = along === 'x' ? half : wide
   const Z = along === 'x' ? wide : half
-  b.box(x, y - 0.05, z, X, 0.05, Z, { color: '#f3dc92', glow: 0.95, skip: '+y' })
+  b.box(x, y - 0.05, z, X, 0.05, Z, dead ? { color: '#4a463c', skip: '+y' } : { color: '#f3dc92', glow: 0.95, skip: '+y' })
   for (const s of [-1, 1]) {
     const ox = along === 'x' ? 0 : s * wide * 0.5
     const oz = along === 'x' ? s * wide * 0.5 : 0
     const a = along === 'x' ? half * 0.9 : wide * 0.25
     const c = along === 'x' ? wide * 0.25 : half * 0.9
-    b.quad([x + ox - a, y - 0.105, z + oz - c], [x + ox + a, y - 0.105, z + oz - c], [x + ox + a, y - 0.105, z + oz + c], [x + ox - a, y - 0.105, z + oz + c], [0, -1, 0], { color: '#fff6c4', glow: 2.6 })
+    b.quad([x + ox - a, y - 0.105, z + oz - c], [x + ox + a, y - 0.105, z + oz - c], [x + ox + a, y - 0.105, z + oz + c], [x + ox - a, y - 0.105, z + oz + c], [0, -1, 0], dead ? { color: '#6b665a' } : { color: '#fff6c4', glow: 2.6 })
   }
 }
 

@@ -32,6 +32,10 @@ const SPEC = {
   thud: { p: 6, v: 0.9, far: 50, max: 3 },
   heart: { p: 5, v: 0.55, max: 1, rate: 0 },
   buzz: { p: 2, v: 0.35, max: 2, far: 22 },
+  hiss: { p: 5, v: 0.8, gap: 0.3, max: 3, far: 30 },
+  crack: { p: 8, v: 1, gap: 0.2, max: 2, far: 50 },
+  splash: { p: 2, v: 0.6, gap: 0.14, max: 3, far: 22 },
+  frost: { p: 4, v: 0.6, gap: 0.3, max: 2, far: 16 },
   checkpoint: { p: 8, v: 0.8, rate: 0 },
 }
 

@@ -83,6 +83,7 @@ export function createPartyWindow(root, api) {
     const me = save()
     const q = WORLDS[world]
     const list = STAGES.filter((t) => t.world === world)
+    w.querySelector('.map').style.setProperty('--tint', q.tint ? `${q.tint}` : 'transparent')
     w.querySelector('.map').innerHTML = `<div class="cap"><button data-world="-1" aria-label="Previous world" ${world ? '' : 'disabled'}>${T('&lt;')}</button>${T(`${world + 1}. ${q.name}`)}<button data-world="1" aria-label="Next world" ${world < WORLDS.length - 1 ? '' : 'disabled'}>${T('&gt;')}</button></div>
       <div class="stgs" style="--n:${PER_WORLD}">${list.map((t) => {
         const ok = stageUnlocked(me, t.n)
@@ -113,13 +114,15 @@ export function createPartyWindow(root, api) {
   }
 
   function paint(changed) {
+    const least = stageOf(s.stage).monsters ?? 1 // deeper stages have more of them
+    if (s.monsters < least) { s.monsters = least; w.querySelector('[data-step="monsters"] output').innerHTML = `<i>${least}</i>` }
     const d = byId(DIFFICULTIES, s.difficulty)
     const m = byId(MODES, s.mode)
     if (!changed || changed === 'stage') paintStages()
     w.querySelector('.about').textContent = !changed || changed === 'stage' ? aboutStage(s.stage) : m.about && changed === 'mode' ? m.about : m.about && s.mode !== 'standard' && changed !== 'difficulty' ? m.about : d.about
     for (const b of w.querySelectorAll('[data-mode]')) { b.classList.toggle('sel', b.dataset.mode === s.mode); b.setAttribute('aria-pressed', b.dataset.mode === s.mode) }
     for (const b of w.querySelectorAll('[data-difficulty]')) { b.classList.toggle('sel', b.dataset.difficulty === s.difficulty); b.setAttribute('aria-pressed', b.dataset.difficulty === s.difficulty) }
-    for (const [key, lim] of [['size', PARTY], ['monsters', MONSTERS]]) {
+    for (const [key, lim] of [['size', PARTY], ['monsters', { ...MONSTERS, min: least }]]) {
       const [a, b] = w.querySelectorAll(`[data-step="${key}"] button`)
       a.disabled = s[key] <= lim.min
       b.disabled = s[key] >= lim.max
@@ -148,6 +151,7 @@ export function createPartyWindow(root, api) {
     if (b.dataset.world) {
       world = Math.max(0, Math.min(WORLDS.length - 1, world + Number(b.dataset.world)))
       paintStages()
+      w.querySelector('.about').textContent = WORLDS[world].about
       return sound('select')
     }
     if (b.dataset.stage) {

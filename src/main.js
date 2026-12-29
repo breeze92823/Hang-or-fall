@@ -14,6 +14,8 @@ import { loadEmotes } from './avatar/clips.js'
 import { FpArms } from './avatar/fpArms.js'
 import { installLocalAvatar } from './avatar/localAvatar.js'
 import { createChains } from './game/chain.js'
+import { installHazards } from './game/hazards.js'
+import { gripFx } from './game/style.js'
 import { installTools } from './game/tools.js'
 import { setRun, tune } from './game/tune.js'
 import { getRun, returnToHub } from './hub/interface.js'
@@ -201,6 +203,7 @@ const sound = {
   set: (what, on) => what === 'muffled' && audio.setMuffled(on),
 }
 const tools = installTools({ scene, hud, fx, sound })
+const hazards = installHazards({ hud, sound, fx, run })
 const session = installSession({ scene, hud, fx, sound, view: me, pause, touch, tools, chains: createChains(scene) })
 const tutorial = installTutorial(hud)
 installRemotePlayers(scene, {
@@ -209,7 +212,10 @@ installRemotePlayers(scene, {
       hud.note(`${r.p.name} joined`)
       bloxity.announceJoined(r.p.name)
     } else bloxity.announceInRoom(r.p.name)
-    r.onGrip = () => audio.playAt('grip', r.track.x, r.track.y + 2, r.track.z, { volume: 0.7 })
+    r.onGrip = () => {
+      if (r.distance < 26) gripFx(fx, r.p, r.hands.grip[r.hands.next])
+      audio.playAt('grip', r.track.x, r.track.y + 2, r.track.z, { volume: 0.7 })
+    }
   },
   left: (r) => hud.note(`${r.name} left`),
   emote: (r, id) => void playEmote(r.view, id),
@@ -250,7 +256,9 @@ bloxity.onChat((m) => {
 })
 
 onMessage(S2C.knobs, (k) => {
-  if (typeof k.fogColor === 'string') LOOK.hall.fog = k.fogColor
+  // Only an event changes the fog; otherwise every world keeps its own (world/looks.js).
+  const event = typeof k.fogColor === 'string' && k.fogColor.toLowerCase() !== '#7d5f2a' ? k.fogColor : null
+  if (event) LOOK.hall.fog = LOOK.hall.fogEvent = event
   LOOK.hall.fogExtra = Number(k.fogDensity) || 0
   if (Number(k.coinsMultiplier) > 1) hud.note(`Event: ${k.coinsMultiplier}x Coins!`)
 })
@@ -315,6 +323,7 @@ control.on('grab', (v) => {
 control.on('grip', (v) => {
   const g = player.hands.grip[player.hands.next]
   if (v > 0.5) fx.flakes(g.x, g.y, g.z, 2)
+  gripFx(fx, net.room?.state?.players?.get(net.id), g)
   audio.play('grip', { volume: 0.55 + v * 0.13 })
 })
 control.on('leap', () => { cam.kickFov(0.7); audio.play('leap') })
@@ -322,6 +331,7 @@ control.on('jump', () => audio.play('jump'))
 control.on('drop', () => audio.play('leap', { rate: 0.8 }))
 control.on('end', () => audio.play('creak'))
 control.on('step', (v) => audio.play(v ? 'step' : 'ladder', { volume: tools.quiet ? 0.12 : 1 }))
+control.on('splash', () => audio.play('splash', { volume: tools.quiet ? 0.15 : 1 }))
 control.on('ladder', () => audio.play('ladder'))
 
 // Broken lamps spit sparks now and then; the whole hall dips once in a while.
@@ -350,6 +360,7 @@ function frame(now) {
   time += dt
   sampleFrame(ms)
 
+  hazards.before()
   if (!adPause) stepPhysics(dt)
   control.interpolate()
   updatePads()
@@ -360,6 +371,7 @@ function frame(now) {
   updateMonsters(dt, camera)
   updateRemotePlayers(dt, camera)
   session.update(dt)
+  hazards.after(dt, time)
 
   if (shotCam) {
     camera.position.set(shotCam.x, shotCam.y, shotCam.z)
@@ -426,7 +438,7 @@ holdQuality(5)
 // Hooks for the tests and screenshots; not in production builds.
 if (DEV) {
   window.__game = {
-    player, control, view: cam, input: inputState, camera, renderer, postfx, scene, perf, loaded, quality, me, netAt, ST, MS, stepPhysics, net, others, monsters, run, session, tools, tune, hud, audio, fx, send, tutorial, bloxity, mood,
+    player, control, view: cam, input: inputState, camera, renderer, postfx, scene, perf, loaded, quality, me, netAt, ST, MS, stepPhysics, net, others, monsters, run, session, hazards, tools, tune, hud, audio, fx, send, tutorial, bloxity, mood,
     setQuality: setChosenQuality,
     setStage: async (n) => { if (await setStage(n)) await loadAround(player.position.z, pause) },
     get layout() { return layout },
