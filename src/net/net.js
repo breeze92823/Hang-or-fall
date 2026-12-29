@@ -75,10 +75,9 @@ async function connect() {
 async function joinSeat(wanted, options) {
   try {
     if (bloxity.canResolveServer() && !LOCAL_URL) {
-      const place = await bloxity.locateRoom(wanted)
-      if (!place) throw new Error('room not listed yet')
-      relay = place.relayRoomId
-      return await new Client(place.endpoint).joinById(place.roomId, options)
+      const found = await bloxity.joinRoom(wanted, (p) => new Client(p.endpoint).joinById(p.roomId, options), { mine: true })
+      relay = found.relayRoomId
+      return found.room
     }
     relay = ''
     return await new Client(LOCAL_URL).joinById(wanted.split('~').pop(), options)
@@ -97,14 +96,12 @@ async function join() {
   // A friend's invite or the "Join" button on the game page names a room.
   const wanted = attempt === 0 ? bloxity.launchRoomId() : ''
   if (wanted && bloxity.canResolveServer()) {
-    const place = await bloxity.locateRoom(wanted).catch(() => null)
-    if (place) {
-      try {
-        relay = place.relayRoomId
-        return await new Client(place.endpoint).joinById(place.roomId, options)
-      } catch {
-        // Gone or full: normal matchmaking.
-      }
+    try {
+      const found = await bloxity.joinRoom(wanted, (p) => new Client(p.endpoint).joinById(p.roomId, options))
+      relay = found.relayRoomId
+      return found.room
+    } catch {
+      // Gone or full: normal matchmaking.
     }
   }
   if (bloxity.canResolveServer() && !LOCAL_URL) {

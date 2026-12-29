@@ -30,7 +30,7 @@ Generated files, never edited by hand: `src/shared/stages/*` (`gen:stages`), `pu
 - **New danger:** numbers in `shared/hazards.js`, the browser lets go at once (`game/hazards.js`), the server makes sure a little later (`HallRoom.stepHazards`), the autopilot (`tools/bot.mjs`) must be able to pass it.
 - **Teams:** `HallRoom.onAuth` refuses everybody without a seat. Keep it that way.
 - **`loadAround` may run several times at once** and the stage may change under it: one builder per section, the others wait.
-- **Bloxity draws** menu, chat, emotes, avatar editor, invites, leaderboards and sign-in. Never draw those buttons, keep out of `onReservedAreas`. Never bind P. Never connect to a fixed server address, only through `resolveServerEndpoint`.
+- **Bloxity draws** menu, chat, emotes, avatar editor, invites, leaderboards and sign-in. Never draw those buttons, keep out of `onReservedAreas`. Never bind P. Never connect to a fixed server address, only through `resolveServerEndpoint`, or `joinRoom` for a certain room. A relay id dies when nobody is connected through it: never count on a saved one (`test:relay`).
 - **Phones:** every action needs a touch path, targets at least 44 px, works at 360 px width in both orientations with notches. Run `test:ui` after UI changes.
 - **Budget (phone):** under 100 draw calls, 150k triangles, 15 MB first load. No real-time lights or shadows for scenery, no per-frame allocations in the loop.
 - Effects must respect the calm setting (`hud.calm`) and never cover the pipes.

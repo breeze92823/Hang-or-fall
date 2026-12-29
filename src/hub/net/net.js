@@ -46,11 +46,9 @@ export function createNet({ options, wanted = '' }) {
   async function byId(id, opts) {
     const local = localServer()
     if (local) { net.relay = ''; return new Client(local).joinById(id, opts) }
-    const place = await bloxity.locateRoom(id)
-    if (!place) throw new Error('gone')
-    const room = await new Client(place.endpoint).joinById(place.roomId, opts)
-    net.relay = place.relayRoomId
-    return room
+    const found = await bloxity.joinRoom(id, (p) => new Client(p.endpoint).joinById(p.roomId, opts))
+    net.relay = found.relayRoomId
+    return found.room
   }
   async function join() {
     const opts = options()

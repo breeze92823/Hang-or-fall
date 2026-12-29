@@ -17,6 +17,7 @@
     "test:runs": "node tools/runs.mjs",
     "test:ui": "node tools/ui.mjs",
     "test:bloxity": "node tools/bloxity.mjs",
+    "test:relay": "node tools/relay.mjs",
     "test:long": "node tools/longplay.mjs",
     "test:runs": "node tools/runs.mjs",
     "test:soak": "node tools/soak.mjs",
