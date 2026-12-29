@@ -1,113 +1,63 @@
-// Bloxity avatar CDN — asset URL builders for the hat/back .obj accessories
-// the game attaches to its own character. Mirrors the path convention the
-// Legion SDK's own customizer uses, so an item id resolves to the exact asset
-// it would load. Pure string-building only — avatar/loader.js is the
-// sole consumer. Ported from Clean Leaves for Loot.
+// Bloxity avatar assets: which ids count as worn, and where their files are.
+import { accessorySlots, accessoryUrls, environment } from '../core/bloxity.js'
 
-const AVATAR_CDN = 'https://static.bloxity.io/avatars'
+const base = () => `${environment().staticUrl}/avatars`
 
-// The SDK's own "nothing equipped" sentinels — '' / 'undefined' (as literal
-// strings) / null for hats/back items — collapsed to one check so callers
-// don't need to know which sentinel a given slot uses.
-export function isEquipped(id) {
-  return id != null && id !== '-1' && id !== -1 && id !== '' && id !== 'undefined' && id !== 'null'
-}
+// The SDK's "nothing equipped" values, collapsed into one check.
+export const isEquipped = (id) => id != null && !['-1', '', 'undefined', 'null'].includes(String(id))
 
-// Equipped-slot table, same shape as SDK.avatar.getEquipped(). `part` slots
-// swap the geometry of the matching default_* SkinnedMesh in the base rig;
-// `item` slots are extra .obj meshes parented to a bone.
-export const AVATAR_SLOTS = [
-  { key: 'headId', kind: 'part', type: 'head', replaces: 'default_head' },
-  { key: 'torsoId', kind: 'part', type: 'torso', replaces: 'default_torso' },
-  { key: 'armLId', kind: 'part', type: 'arms', side: 'L', replaces: 'default_arm_L' },
-  { key: 'armRId', kind: 'part', type: 'arms', side: 'R', replaces: 'default_arm_R' },
-  { key: 'legLId', kind: 'part', type: 'legs', side: 'L', replaces: 'default_leg_L' },
-  { key: 'legRId', kind: 'part', type: 'legs', side: 'R', replaces: 'default_leg_R' },
-  { key: 'hatId', kind: 'item', type: 'hats', attach: 'Neck1' },
-  { key: 'backId', kind: 'item', type: 'back', attach: 'Spine2' },
-  // Hair and masks load exactly like hats (same folders, same anchor).
-  { key: 'hairId', kind: 'item', type: 'hats', attach: 'Neck1', at: [0, 0.8, 0] },
-  { key: 'maskId', kind: 'item', type: 'hats', attach: 'Neck1', at: [0, 0.8, 0] },
-  // The docs give these origins in model space; converted to each bone's local
-  // space (Spine2 sits at y 4.2, Spine1 at y 2.4). No URL pattern is documented,
-  // so they load through the catalogue's assetPaths only.
-  { key: 'neckId', kind: 'item', attach: 'Spine2', at: [0, 0.6, 0] },
-  { key: 'chestId', kind: 'item', attach: 'Spine2', at: [0, -0.6, 0] },
-  { key: 'waistId', kind: 'item', attach: 'Spine1', at: [0, 0, 0] },
+// Body parts replace the geometry of the rig's own mesh.
+export const PART_SLOTS = [
+  { key: 'headId', type: 'head', replaces: 'default_head' },
+  { key: 'torsoId', type: 'torso', replaces: 'default_torso' },
+  { key: 'armLId', type: 'arms', side: 'L', replaces: 'default_arm_L' },
+  { key: 'armRId', type: 'arms', side: 'R', replaces: 'default_arm_R' },
+  { key: 'legLId', type: 'legs', side: 'L', replaces: 'default_leg_L' },
+  { key: 'legRId', type: 'legs', side: 'R', replaces: 'default_leg_R' },
 ]
 
-export function partUrl(slot, id) {
-  const suffix = slot.side ? `_${slot.side}` : ''
-  return `${AVATAR_CDN}/parts/${slot.type}/${id}${suffix}.glb`
+// Items hang on a bone. `origin` is in the space of the resting model (player.glb units);
+// `mirrorBone` gets a mirrored copy; `inheritScale: false` ignores the bone's scale.
+const HAT = { field: 'hatId', bone: 'Neck1', origin: [0, 5.6, 0], inheritScale: true, dir: 'hats' }
+const BACK = { field: 'backId', bone: 'Spine2', origin: [0, 4.2, 0], inheritScale: true, dir: 'back' }
+const DEFAULT_SLOTS = [
+  { field: 'hairId', bone: 'Neck1', origin: [0, 5.6, 0], inheritScale: true, dir: 'hats' },
+  { field: 'maskId', bone: 'Neck1', origin: [0, 5.6, 0], inheritScale: true, dir: 'hats' },
+  { field: 'neckId', bone: 'Spine2', origin: [0, 4.8, 0], inheritScale: true, dir: 'neck' },
+  { field: 'chestId', bone: 'Spine2', origin: [0, 3.6, 0], inheritScale: true, dir: 'chest' },
+  { field: 'waistId', bone: 'Spine1', origin: [0, 2.4, 0], inheritScale: true, dir: 'waist' },
+  { field: 'handId', bone: 'ArmL2_leaf', mirrorBone: 'ArmR2_leaf', origin: [0, 0, 0], inheritScale: false, dir: 'hand' },
+  { field: 'shoesId', bone: 'LegL2_leaf', mirrorBone: 'LegR2_leaf', origin: [0, 0, 0], inheritScale: false, dir: 'shoes' },
+]
+// The SDK's own list first, so slots Bloxity adds later work without a change here.
+export function itemSlots() {
+  const told = accessorySlots()
+  return [HAT, BACK, ...(Array.isArray(told) && told.length ? told : DEFAULT_SLOTS)]
 }
 
+export const partUrl = (slot, id) => `${base()}/parts/${slot.type}/${id}${slot.side ? `_${slot.side}` : ''}.glb`
 export function itemUrls(slot, id) {
-  return {
-    mesh: `${AVATAR_CDN}/items/${slot.type}/${id}.obj`,
-    texture: `${AVATAR_CDN}/textures/${slot.type}/${id}.png`,
-  }
+  const told = accessoryUrls(slot.field, id)
+  if (told?.mesh) return told
+  return { mesh: `${base()}/items/${slot.dir}/${id}.obj`, texture: `${base()}/textures/${slot.dir}/${id}.png` }
+}
+export const plainSkinUrl = (id) => `${base()}/skins/${isEquipped(id) ? id : 0}.png`
+
+// The skin with pants, shirt, face and makeup drawn on, for when the SDK cannot be asked.
+export function composedSkinUrl(e) {
+  const parts = [['pn', e.pantsId], ['sh', e.shirtId], ['fc', e.faceId], ['mu', e.makeupId]].filter(([, id]) => isEquipped(id))
+  if (!parts.length) return null
+  return `${environment().apiUrl}/v1/avatar/skin-texture/s${isEquipped(e.skinId) ? e.skinId : 0}${parts.map(([k, id]) => `_${k}${id}`).join('')}.png`
 }
 
-export function skinUrl(id) {
-  return `${AVATAR_CDN}/skins/${id}.png`
-}
-
-// The skin with the worn face, shirt and pants drawn on, built by hand for
-// players whose SDK we can't ask (the docs' pattern). Null when none of the
-// four is equipped, so the plain skin path is used.
-export function composedSkinUrl(equipped) {
-  if (!equipped) return null
-  const { skinId, pantsId, shirtId, faceId } = equipped
-  if (!isEquipped(pantsId) && !isEquipped(shirtId) && !isEquipped(faceId)) return null
-  let name = `s${isEquipped(skinId) ? skinId : 0}`
-  if (isEquipped(pantsId)) name += `_pn${pantsId}`
-  if (isEquipped(shirtId)) name += `_sh${shirtId}`
-  if (isEquipped(faceId)) name += `_fc${faceId}`
-  return `https://api.bloxity.io/v1/avatar/skin-texture/${name}.png`
-}
-
-// --- Catalogue ---------------------------------------------------------
-// The portal's own renderer resolves each item through the public catalogue
-// (`assetPaths` per item) rather than a URL pattern, so an item stored
-// somewhere unexpected still loads. Cached by id; a failed lookup resolves to
-// null so callers fall back to the pattern URLs above.
-const AVATAR_API = 'https://api.bloxity.io'
+// Public item catalogue: some items are stored in unusual places or insist on a certain head.
 const catalogue = new Map()
-
 export function describeItem(id) {
   if (!isEquipped(id)) return Promise.resolve(null)
   const key = String(id)
-  let request = catalogue.get(key)
-  if (!request) {
-    request = fetch(`${AVATAR_API}/v1/avatar/items/${encodeURIComponent(key)}`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json()
-      })
-      .catch(() => null)
-    catalogue.set(key, request)
+  if (!catalogue.has(key)) {
+    catalogue.set(key, fetch(`${environment().apiUrl}/v1/avatar/items/${encodeURIComponent(key)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null))
   }
-  return request
+  return catalogue.get(key)
 }
-
-// `assetPaths` entries are host-relative ('/avatars/...') or absolute.
-export function assetUrl(path) {
-  if (!path) return null
-  return path.startsWith('http') ? path : `https://static.bloxity.io${path}`
-}
-
-export function hatObjUrl(id) {
-  return isEquipped(id) ? `${AVATAR_CDN}/items/hats/${id}.obj` : null
-}
-
-export function hatTextureUrl(id) {
-  return isEquipped(id) ? `${AVATAR_CDN}/textures/hats/${id}.png` : null
-}
-
-export function backObjUrl(id) {
-  return isEquipped(id) ? `${AVATAR_CDN}/items/back/${id}.obj` : null
-}
-
-export function backTextureUrl(id) {
-  return isEquipped(id) ? `${AVATAR_CDN}/textures/back/${id}.png` : null
-}
+export const assetUrl = (path) => (!path ? null : path.startsWith('http') ? path : `${environment().staticUrl}${path}`)

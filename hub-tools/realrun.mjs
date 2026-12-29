@@ -1,0 +1,33 @@
+// Two players start a party into the REAL game (no stub), meet there, and come back to the hub.
+import { launch, open, go, sleep } from './lib.mjs'
+const out = process.argv[2]
+const b = await launch()
+const q = { w: 960, h: 540 }
+const [A, B] = [await open(b, q), await open(b, q)]
+for (const p of [A, B]) await p.evaluate(() => __hub.quality.choose('Low'))
+const check = (n, v, x = '') => console.log(`${v ? 'ok  ' : 'FAIL'} ${n}`, v ? '' : x)
+await go(A, 4, 0); await go(A, 7.6, 0.7)
+await A.evaluate(() => document.querySelector('[data-create]').click())
+await sleep(300)
+await go(B, 4, 0); await go(B, 7.6, -0.7)
+await sleep(300)
+if (out) await B.screenshot({ path: `${out}/pad-waiting.jpg`, type: 'jpeg', quality: 80 })
+await A.evaluate(() => document.querySelector('[data-do="start"]').click())
+await sleep(900)
+if (out) await B.screenshot({ path: `${out}/pad-starting.jpg`, type: 'jpeg', quality: 80 })
+const t0 = Date.now()
+const inGame = await Promise.all([A, B].map((p) => p.waitForFunction(() => window.__game?.net?.status === 'online', { timeout: 40000 }).then(() => true, () => false)))
+check('both are in the real game', inGame.every(Boolean), inGame)
+console.log('    seconds from countdown to game:', (Date.now() - t0) / 1000)
+await sleep(1500)
+const s = await Promise.all([A, B].map((p) => p.evaluate(() => ({ room: __game.net.room.roomId, url: new URLSearchParams(location.search).get('roomId'), others: __game.others.size, hub: !!window.__hub, canvases: document.querySelectorAll('canvas').length, exit: !!document.querySelector('.hub-exit'), run: JSON.parse(sessionStorage.getItem('hof.run')).runId }))))
+check('the same hall, the one the hub opened, seeing each other', s[0].room === s[1].room && s[0].room === s[0].url && s.every((x) => x.others === 1), s)
+check('the same run', s[0].run === s[1].run, s)
+check('nothing of the hub is left', s.every((x) => !x.hub), s)
+if (out) await A.screenshot({ path: `${out}/realrun.jpg`, type: 'jpeg', quality: 80 })
+await A.evaluate(() => { document.querySelector('.hub-exit .ask').click(); document.querySelector('.hub-exit .yes').click() })
+const back = await A.waitForFunction(() => window.__hub?.net.status === 'online' && __hub.windows.id === 'result', { timeout: 25000 }).then(() => true, () => false)
+check('the exit button leads back to the hub with a result', back && !(await A.evaluate(() => location.search.includes('roomId'))))
+if (out) await A.screenshot({ path: `${out}/result.jpg`, type: 'jpeg', quality: 80 })
+check('no console errors', !A.errors.length && !B.errors.length, [...A.errors, ...B.errors])
+await b.close()

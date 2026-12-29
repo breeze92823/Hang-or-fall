@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><style>@font-face{font-family:'Fredoka Hub';src:url(./assets/fredoka-600.woff2);font-weight:600}body{margin:0;overflow:hidden}canvas{display:block}</style>
+<script type="module">
+import '@fontsource/luckiest-guy/latin-400.css'
+import { WebGLRenderer, PerspectiveCamera } from 'three'
+import { createWorld } from './world/world.js'
+await Promise.all([document.fonts.load("40px 'Luckiest Guy'"), document.fonts.load("600 40px 'Fredoka Hub'")])
+const r = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement)
+const cam = new PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 80)
+const w = await createWorld({ low: false, aniso: 8, particles: 1 })
+w.fx.setScale(innerHeight)
+w.boards.set(null)
+await new Promise(r=>setTimeout(r,700))
+window.shot = (x, y, z, yaw, pitch, fov = 62) => { cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(x, y, z); cam.rotation.set(pitch, yaw, 0, 'YXZ'); cam.updateMatrixWorld()
+  const b = [{ x: x, y: 0, z: z }]
+  for (let i = 0; i < 20; i++) { w.monster.update(0.05, b, false); w.pads.update(0.05, 3, null, () => '', b, cam, false); w.update(0.05, 3, true) }
+  r.render(w.scene, cam); return { calls: r.info.render.calls, tris: r.info.render.triangles } }
+window.ready = true
+</script>

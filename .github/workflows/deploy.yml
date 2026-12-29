@@ -1,72 +1,70 @@
 name: Deploy to Bloxity
 
-# Builds the frontend and uploads it to Bloxity Hosting (https://hosting.bloxity.io/docs).
-# main -> prod channel (https://<gameId>.play.bloxity.io), dev -> dev channel.
-# Needs LEGION_GAME_ID (variable or secret) and LEGION_DEPLOY_TOKEN (secret).
+# Builds the client once and uploads it to Bloxity Hosting (https://hosting.bloxity.io/docs).
+#   main -> prod channel, dev -> dev channel; stage as well once LEGION_DEPLOY_TOKEN_STAGE exists.
+# Needs LEGION_GAME_ID (variable or secret: hang-or-fall) and LEGION_DEPLOY_TOKEN (secret).
 on:
   push:
     branches: [main, dev]
   workflow_dispatch:
+    inputs:
+      target: { type: choice, options: [staging, prod], default: staging }
 
 concurrency:
   group: deploy-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.t.outputs.list }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
-
       - run: npm ci
-
-      - name: Determine deploy channel
-        id: channel
-        run: |
-          if [ "${{ github.ref_name }}" = "main" ]; then
-            echo "channel=prod" >> "$GITHUB_OUTPUT"
-          else
-            echo "channel=dev" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Validate deploy config
-        run: |
-          if [ -z "${GAME_ID}" ]; then
-            echo "::error::LEGION_GAME_ID is not set (Settings > Secrets and variables > Actions)."
-            exit 1
-          fi
-          if [ -z "${DEPLOY_TOKEN}" ]; then
-            echo "::error::LEGION_DEPLOY_TOKEN is not set (Settings > Secrets and variables > Actions > Secrets)."
-            exit 1
-          fi
+      - run: npm run check:maze
+      # One build for every platform: no address and no environment is built in.
+      - run: npm run build
+      - run: cd dist && zip -qr ../build.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: build.zip
+          retention-days: 3
+      - id: t
         env:
-          GAME_ID: ${{ vars.LEGION_GAME_ID || secrets.LEGION_GAME_ID }}
-          DEPLOY_TOKEN: ${{ secrets.LEGION_DEPLOY_TOKEN }}
-
-      - name: Build
-        # VITE_DEV_MODE is deliberately unset so deployed builds use the real Bloxity SDK/CDN.
-        # No server URL: built games always reach Bowling-roll-backend through the
-        # Bloxity matchmaker (Legion.SDK.net.resolveEndpoint in src/bloxity.js).
+          HAS_STAGE: ${{ secrets.LEGION_DEPLOY_TOKEN_STAGE != '' }}
         run: |
-          if [ "${{ steps.channel.outputs.channel }}" = "prod" ]; then
-            npm run build
-          else
-            npm run build:dev
-          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo 'list=["${{ inputs.target }}"]' >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_STAGE" = "true" ]; then echo 'list=["prod","staging"]' >> "$GITHUB_OUTPUT"
+          else echo 'list=["prod"]' >> "$GITHUB_OUTPUT"; fi
 
-      - name: Zip build
-        run: cd dist && zip -r ../build.zip . && cd ..
-
-      - name: Upload to Bloxity
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # stage can never take prod down with it
+      matrix:
+        target: ${{ fromJSON(needs.build.outputs.targets) }}
+    env:
+      GAME_ID: ${{ vars.LEGION_GAME_ID || secrets.LEGION_GAME_ID }}
+      CHANNEL: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+      API_URL: ${{ matrix.target == 'staging' && 'https://api.stage.bloxity.io' || 'https://api.bloxity.io' }}
+      DEPLOY_TOKEN: ${{ secrets[matrix.target == 'staging' && 'LEGION_DEPLOY_TOKEN_STAGE' || 'LEGION_DEPLOY_TOKEN'] }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+      - name: Check settings
         run: |
-          curl -sS -f -X POST \
-            "https://api.bloxity.io/v1/hosting/games/${{ vars.LEGION_GAME_ID || secrets.LEGION_GAME_ID }}/frontend?channel=${{ steps.channel.outputs.channel }}&version=${{ github.sha }}" \
-            -H "Authorization: Bearer ${{ secrets.LEGION_DEPLOY_TOKEN }}" \
-            -H "Content-Type: application/zip" \
-            --data-binary @build.zip \
+          [ -n "$GAME_ID" ] || { echo "::error::LEGION_GAME_ID is not set (Settings > Secrets and variables > Actions)."; exit 1; }
+          [ -n "$DEPLOY_TOKEN" ] || { echo "::error::The deploy token for ${{ matrix.target }} is not set."; exit 1; }
+      - name: Upload
+        run: |
+          curl -sS -f -X POST "$API_URL/v1/hosting/games/$GAME_ID/frontend?channel=$CHANNEL&version=${{ github.sha }}" \
+            -H "Authorization: Bearer $DEPLOY_TOKEN" -H "Content-Type: application/zip" --data-binary @build.zip \
             -w "\nHTTP status: %{http_code}\n"

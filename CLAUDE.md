@@ -1,37 +1,33 @@
-# Bowling Roll
+# Hang or Fall: client
 
-## Repos
-- Frontend (this repo): `C:\ThreeJS\Bowling-roll\Bowling-roll`
-- Backend: `C:\ThreeJS\Bowling-roll\Bowling-roll-backend` (Colyseus + MongoDB game server, see its CLAUDE.md). "Backend" always means this folder; "frontend" means this repo. **The frontend no longer talks to it**: `net.js` was removed with the old game, so saving and multiplayer have to be rebuilt.
-- Reference game for Bloxity patterns: `C:\ThreeJS\Clean-leaves-for-loot\Clean-leaves-for-loot` (the avatar/ and bloxity.js code here was ported from it).
-- Gameplay reference for the new game: `C:\ThreeJS\Stone-Skipping` (Bowling Roll is the same game with a bowling ball and pins). The world spec is `BOWLING_WORLD.md`, the screenshots are indexed in `Reference-Screenshots/README.md`, and `BUILD_PROMPT.md` is the build plan.
+Multiplayer (10 per room) first-person browser game: hang from ceiling pipes, cross huge halls, monsters hunt on the floor. Desktop and phones.
 
-## Current state: empty base
-This repo was a boat-racing game. All of it has been removed because Bowling Roll is a new theme. What is left is the base to build on: **the player, the ground, material/texture helpers, physics and the sky**, drawn by a small `main.js`. There is no HUD, no windows, no audio, no networking, no saves and no game rules yet. The old code is not in the tree; it is in git `HEAD` (`git show HEAD:src/<file>`) apart from uncommitted edits made before the cleanup, so check there before rewriting something generic (windows shell, HUD, net, audio, eggs, pets).
+- Client: `C:\ThreeJS\Hang-or-fall\Hang-or-fall` (this repo: three.js, Vite, Rapier). Server: `C:\ThreeJS\Hang-or-fall\Hang-or-fall-backend` (Colyseus, MongoDB; see its CLAUDE.md).
+- The look is defined by `Reference-Screenshots/` (described in its README). Plan and dimensions: `docs/PLAN.md`. State of the work: `docs/STATUS.md`. Asset sources: `CREDITS.md`.
+- Nothing is ever sold for Gems/Robux. Everything costs in-game Coins (`COINS`, `ABILITIES` in `src/shared/rules.js`).
 
-Three.js (vanilla, no React) + Vite + Rapier (`@dimforge/rapier3d-compat`, wasm inlined; `main.js` awaits its init at top level, hence `build.target: 'es2022'`). Everything is procedural (canvas textures); the only imported model is the Bloxity base rig `public/avatars/player.glb`. Font: Fredoka (loaded in `index.html`).
+## Commands
+`npm run dev` (needs the server's `npm start` for monsters, coins and others; without it you explore alone), `npm run build`.
+Checks: `check:maze` (add `-- --sketch` for maps), `test:route` (autopilot through both halls), `test:movement`, `test:ui`. With the server running with `HOF_TEST=1`: `test:net`, `test:bloxity`, `test:soak`. `test:runs` plays runs from the hub with two browsers (dev server 5180, game server 2580, see `hub-tools/lib.mjs`). Run browser tests one at a time. They use the installed Chrome (`CHROME` env to change). `tools/shot.mjs`, `tools/pose.mjs` make pictures.
+Generated files, never edited by hand: `src/shared/mazes.js` (`gen:maze`), `public/models/monster.bin` (`make:monster`), `public/audio/*` (`make:audio`).
 
-- `npm run dev` / `npm run build`. `VITE_DEV_MODE=true` (see `.env.example`) skips the Bloxity SDK/CDN. Deploy: `.github/workflows/deploy.yml` uploads `dist/` to Bloxity Hosting (main = prod, dev = dev channel).
-- All tunables are in `src/config.js` (the rest of `src/` holds no theme values). It now has: identity (`GAME_SLUG`, `GAME_TITLE`, `DEV_MODE`), the ground (`BEACH`, `WATER`, `SPAWN`, `SPAWN_FACING`), `MODES`, `PHYSICS`, `PLAYER_DIMS`, the look (`RENDER`, `FOG`, `TIME_OF_DAY`, `LIGHT`, `CHARACTER_COLORS`, `MATERIAL_PBR`, `GRAPHICS_PRESETS`, `BLOOM`, `NEON`, `graphicsPreset`), `TOUCH`, `CAMERA`, `SETTINGS`, and the rig (`RIG*`, `PROPORTIONS`, `ANIM`).
-- All Bloxity SDK calls go through `src/bloxity.js` and must never throw (SDK may be blocked). It handles init/loading steps, auth (user/guest), settings (`graphics_quality`, `camera_sensitivity`, `show_fps`, `fullscreen`), avatar + proportion change events, the portal `respawn_request` event, the avatar customizer, and the matchmaker helpers the future net layer needs (`resolveServerEndpoint`, `locateRoom`, `updateRoom`).
+## Structure (`src/`)
+- `shared/`: rules, world layout, mazes, pipe graph, network protocol. **The source of truth for both projects**; no imports from outside. After a change run `npm run sync:shared` in the backend (its tests compare the copies).
+- `main.js`: boot order and frame loop. `config.js`: look, camera, quality levels, rig.
+- `core/`: Bloxity SDK facade (`bloxity.js`, the only file that touches the SDK; nothing there may throw), Rapier, input, automatic quality, bloom, debug overlay (F3 or `?debug`).
+- `world/`: the run is a list of sections along -Z (room, tunnel, hall, ...). `world.js` builds sections near the player a few ms per frame and frees far ones. `baker.js` turns shapes into one mesh per cell with light baked per vertex; `material.js` is the single world shader (texture array, height fog, flicker, the light round the player) and patches three's fog so characters match: give every new lit material `withHallFog`.
+- `player/`: `player.js` (walk, fall, hang, ladder, scripted states; 60 Hz), `hands.js`, `camera.js`.
+- `avatar/`: Bloxity rig, full looks (`loader.js`, `cdn.js`), animator, arm IK, emote/walk clips, first-person arms.
+- `net/`: connection and matchmaker (`net.js`), playback of remote motion on the sender's clock (`interp.js`), other players.
+- `monster/`: model loading and fully procedural animation. Behaviour is on the server.
+- `game/session.js`: runs, clears, catching, rescue, Push/Scare as the player sees them. The server decides them.
+- `audio/`: `audio.js` (one AudioContext, channels, voice limit, limiter), `mood.js` (which music, monster voices).
+- `ui/`: HUD and windows, touch controls, tutorial, icons.
 
-## Files (`src/`)
-- `main.js`: boot order = Bloxity SDK -> renderer -> Rapier -> sea + clouds, lighting, ground slab + colliders, player body -> avatar (async, swaps in when ready) -> loop (physics, interpolate player, avatar animator, camera, sea ripples, lighting, bloom render). `__game` (dev only) exposes `player`, `scene`, `renderer`, `camera`, `postfx`, `bodies`, `toggleMode`, `teleport(x, y, z, facing)` (facing `Math.PI` = north, -Z).
-- **Player**: `player.js` kinematic capsule + Rapier `KinematicCharacterController` (autostep, slopes, snap-to-ground, pushes dynamic bodies), own gravity/jump (coyote time + buffer). Feet position is `player.position`; `player.renderPosition` is interpolated for drawing. Falling below `PHYSICS.killY` respawns. `camera.js` third-person chase cam (boom, wheel zoom, wall clearance via `segmentClear`, speed FOV) and first person at the inner zoom end; `modes.js` `character` (avatar visible) / `player` (first person, avatar hidden), V toggles. `input.js` keyboard / mouse / pointer lock into `inputState`; `touch.js` + `touch.css` touch controls.
-- `avatar/`: `character.js` (player.glb or procedural fallback), `loader.js` (Bloxity cosmetics + proportions from the CDN, `cdn.js`), `rig.js` + `animator.js` (procedural idle/run/airborne/landing; tunables in `ANIM`).
-- **Physics**: `physics.js` Rapier world, fixed 60 Hz step with an accumulator; dynamic meshes bound via `bindMesh`/`addDynamic` are interpolated between ticks. Static geometry uses `addFixed` / `addFixedBoxFor`. `segmentClear` is the camera's ray against static colliders only.
-- **Ground**: `world.js` `buildGround(scene)` (the pale cracked-sand slab with rounded edge and a shallow-water band, through `buildSlab`), `landColliders()` (the slab's convex hull + an invisible fence on every edge), `createWorld(scene)` (the sea + clouds; `.update(dt, elapsed)` scrolls the ripples, `.setSeaColor`). The slab outline is `BEACH` in config; the new lego-style lobby will replace it.
-- **Sky and light**: `lighting.js` sky shader, stars, PMREM environment, shadowed sun following the player, fog, day/night blend (N). `addLamp` and `setMoods(sky)` are unused hooks. `postfx.js` bloom (EffectComposer: HDR half-float render -> UnrealBloomPass -> OutputPass), on for the High/Ultra presets only (`BLOOM`; threshold 2.0 so sunlit surfaces never bloom).
-- **Materials and textures**: `textures.js` canvas painters (cracked sand, water ripples, grass/tiles/crates/planks, outlined text, soft dots, sparkles, ...) and `toTexture` / `mulberry32`. `propkit.js` shared prop helpers: `std`, `glow`, `neon(color, k)` (unlit, HDR-bright with bloom; switched by `setNeonBloom`), `put`, `solidBox` / `solidPole` colliders, `label` (outlined text sprite, repainted once Fredoka loads). `bake.js` merges a Group's static meshes to one mesh per material (draw-call saver; unused so far).
-- Controls: WASD/arrows, Shift sprint, Space jump, mouse look (click grabs the cursor = pointer lock, Esc releases it, then Esc opens the portal menu), wheel zoom, V mode, N day/night, R respawn. Never bind P (CrazyGames: Boxity's pause menu).
-- Graphics: `graphicsPreset(name)` in config resolves the preset; on coarse pointers the default is Medium and every preset is capped by `MOBILE_GRAPHICS_CAP` (DPR 1.5, 1024 shadow map, no bloom), because the Bloxity SDK sends `High` itself.
-- Boxity layout (required to publish, docs.bloxity.io Platform UI rules): Boxity draws the menu / pause menu, chat, emotes, avatar editor, invite, leaderboard and sign-in itself in a toolbar in the top-left corner with the chat feed under it, so the game never draws those buttons and keeps any HUD out of those rectangles (`bloxity.onReservedAreas`).
-
-## Mobile & responsive (required for every change)
-The game must play on phones and tablets (portrait and landscape) as well as desktop. Treat a feature as unfinished until it works on touch and on a small screen.
-- **Input**: every action needs a touch path, not just a key. Use Pointer Events (`pointerdown/move/up`, check `e.pointerType`), never mouse-only events. Layout (implemented in `src/touch.js`): left-thumb virtual joystick -> `inputState.move`, right-side drag -> `inputState.look`, on-screen buttons for jump/sprint/mode/etc., pinch -> `inputState.zoom`. Everything still feeds `inputState` in `src/input.js` so game code stays input-agnostic. Pointer lock does not exist on touch; never rely on it.
-- **Detection**: decide touch UI with `matchMedia('(pointer: coarse)')` / `navigator.maxTouchPoints`, not the user agent. Show touch controls only on coarse pointers; a device can have both.
-- **Layout/UI**: HUD and menus use relative units (`%`, `vw/vh`, `dvh`, `clamp()`) and flexbox/grid, no fixed pixel layouts. Tap targets >= 44px. Respect notches with `env(safe-area-inset-*)` (viewport already has `viewport-fit=cover`). Text readable at 360px width. No hover-only interactions. Add `touch-action: none` on the canvas and game controls so the browser does not scroll/zoom.
-- **Resize/orientation**: anything sized to the screen (camera aspect, renderer, HUD) must react to `resize` (covers orientation changes). Use `visualViewport` where the on-screen keyboard or browser bars matter.
-- **Performance**: mobile GPUs are weak. Respect the `graphics_quality` presets in `src/config.js` (cap DPR, shadow map size, draw distance); default to a lower preset on coarse-pointer devices. Avoid per-frame allocations; keep draw calls and texture sizes low.
-- **Testing**: check every UI/input change at a phone viewport (e.g. 375x812 and landscape 812x375) with touch emulation, plus desktop, before calling it done.
+## Rules
+- **Runs from the hub:** the server room gets the run (`knownRun`), `src/shared/run.js` holds modes, difficulties and tool numbers, `src/game/{tune,tools,chain}.js` show them. Never trust run details from a browser; a player's secret `seat` says who they are.
+- **New hall:** add a SPEC in `tools/gen-maze.mjs` (or hand-made data), run `gen:maze`, `check:maze`, `test:route`, sync shared, add its Coins to `COINS.areaClear`.
+- **Bloxity draws** menu, chat, emotes, avatar editor, invites, leaderboards and sign-in. Never draw those buttons, keep out of `onReservedAreas`. Never bind P. Never connect to a fixed server address, only through `resolveServerEndpoint`.
+- **Phones:** every action needs a touch path, targets at least 44 px, works at 360 px width in both orientations with notches. Run `test:ui` after UI changes.
+- **Budget (phone):** under 150 draw calls, 300k triangles, 15 MB first load. No real-time lights or shadows for scenery, no per-frame allocations in the loop.
+- Effects must respect the calm setting (`hud.calm`) and never cover the pipes.

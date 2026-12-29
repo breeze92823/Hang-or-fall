@@ -15,6 +15,8 @@
 import { Bone, BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { withHallFog } from '../world/material.js'
+import { finishRig, ownMaterials, rememberRest } from './loader.js'
 import { CHARACTER_COLORS, MATERIAL_PBR, PLAYER_DIMS, RIG_HEIGHT } from '../config.js'
 
 const { skin: SKIN, suit: SUIT, hair: HAIR } = CHARACTER_COLORS
@@ -39,7 +41,7 @@ function cached(key, make) {
   return cache[key] || (cache[key] = make())
 }
 
-const mat = (opts) => new MeshStandardMaterial({ ...MATERIAL_PBR.PLAYER, ...opts })
+const mat = (opts) => withHallFog(new MeshStandardMaterial({ ...MATERIAL_PBR.PLAYER, ...opts }))
 
 function part(geo, material, x, y, z) {
   const m = new Mesh(geo, material)
@@ -128,32 +130,20 @@ export function buildDefaultCharacter() {
   return root
 }
 
-// The shared Bloxity default character, bundled in public/avatars/player.glb
-// so it never depends on the CDN. Same return shape as buildDefaultCharacter().
-// Falls back to the procedural character if the file fails to load.
+// The shared Bloxity character, bundled in public/avatars/player.glb so it never depends on
+// the CDN. Falls back to the built one above if the file fails to load.
 let basePromise = null
 export async function loadBaseCharacter() {
   try {
     basePromise ||= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}avatars/player.glb`)
-    const gltf = await basePromise
-    const root = cloneSkeleton(gltf.scene)
-    root.name = 'character'
-    root.traverse((o) => {
-      if (o.isMesh || o.isSkinnedMesh) {
-        o.castShadow = true
-        o.frustumCulled = false
-      }
-    })
-    root.animations = gltf.animations || []
-    root.nodes = {}
-    root.traverse((o) => {
-      if (o.name) root.nodes[o.name] = o
-    })
-    root.scale.setScalar(PLAYER_DIMS.height / RIG_HEIGHT)
-    return root
+    const file = await basePromise
+    const root = cloneSkeleton(file.scene)
+    rememberRest(file.scene)
+    ownMaterials(root)
+    return finishRig(root)
   } catch (err) {
     basePromise = null
-    console.warn('[defaultCharacter] player.glb failed to load, using procedural character', err)
+    console.warn('[avatar] player.glb failed to load, using the built character', err)
     return buildDefaultCharacter()
   }
 }

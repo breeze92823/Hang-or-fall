@@ -18,6 +18,7 @@ const kneeCurve = (phase) => {
 }
 
 const L = ANIM.locomotion
+const POSED = new Set(['hang', 'ladder', 'rescuer', 'rescued', 'caught'])
 
 export function makeAnimator(root) {
   if (!root) return null
@@ -44,6 +45,8 @@ class PlayerAnimator {
     this.idleTime = 0
     this.airTime = 0
     this.bank = 0
+    this.climb = 0
+    this.emote = null // { clip, time } a Bloxity emote or walk (avatar/clips.js)
   }
 
   dispose() {
@@ -64,6 +67,17 @@ class PlayerAnimator {
   }
 
   resolveState(dt, input) {
+    // Scripted poses: hanging, ladders, rescue, being caught.
+    if (input.pose) {
+      this.airTime = 0
+      this.setState(input.pose, input.pose === 'ladder' ? ANIM.transitions.toLadder : ANIM.transitions.toHang)
+      return
+    }
+    if (POSED.has(this.state)) {
+      this.airTime = 1
+      this.setState(input.grounded ? 'idle' : 'airborne', ANIM.transitions.toAirborne)
+      return
+    }
     if (!input.grounded) {
       // Ignore the few frames of a step down a ledge; only a real drop is airborne.
       this.airTime += dt
@@ -116,6 +130,69 @@ class PlayerAnimator {
         this.scratch.applyDefinition(ANIM.airborne.rise)
         t.lerpBetween(t, this.scratch, clamp(0.5 + rising * 0.5, 0, 1))
         t.bobY = 0
+        break
+      }
+      case 'hang': {
+        // Legs trail the swing and kick a little with every grip.
+        const k = Math.sin((input.travel ?? 0) * Math.PI * 1.6) * Math.min(1, input.speed / 2.5)
+        const w = Math.sin(this.stateTime * 1.7) * 0.06
+        const f = input.swayF ?? 0
+        t.reset()
+        t.set('LegL1', -0.16 + k * 0.34 + f * 0.7 + w)
+        t.set('LegR1', 0.1 - k * 0.34 + f * 0.7 - w)
+        t.set('LegL2', 0.42 + Math.max(0, k) * 0.45)
+        t.set('LegR2', 0.3 + Math.max(0, -k) * 0.45)
+        t.set('Spine1', f * 0.25, k * 0.16, 0)
+        t.set('Neck1', -(input.pitch ?? 0) * 0.6 - 0.1, 0, 0)
+        break
+      }
+      case 'rescuer': {
+        // One hand on the pipe, folded down to reach.
+        t.reset()
+        t.set('LegL1', -0.9)
+        t.set('LegR1', -0.6)
+        t.set('LegL2', 1.3)
+        t.set('LegR2', 1.1)
+        t.set('Neck1', 0.7)
+        break
+      }
+      case 'rescued': {
+        const k = Math.sin(this.stateTime * 9)
+        t.reset()
+        t.set('LegL1', -0.2 + k * 0.4)
+        t.set('LegR1', 0.1 - k * 0.4)
+        t.set('LegL2', 0.7)
+        t.set('LegR2', 0.6)
+        t.set('Neck1', -0.6)
+        break
+      }
+      case 'ladder': {
+        const k = Math.sin((input.climb ?? 0) * 4.75)
+        t.reset()
+        t.set('ArmL1', -2.35 + k * 0.45, 0, 0.1)
+        t.set('ArmR1', -2.35 - k * 0.45, 0, -0.1)
+        t.set('ArmL2', -0.55 - k * 0.35)
+        t.set('ArmR2', -0.55 + k * 0.35)
+        t.set('LegL1', -0.62 - k * 0.42)
+        t.set('LegR1', -0.62 + k * 0.42)
+        t.set('LegL2', 1.0 + k * 0.4)
+        t.set('LegR2', 1.0 - k * 0.4)
+        break
+      }
+      case 'caught': {
+        // Struggling in the monster's grip, then limp.
+        const k = Math.max(0, 1 - this.stateTime / 1.5)
+        const a = Math.sin(this.stateTime * 26) * k
+        const b = Math.cos(this.stateTime * 21) * k
+        t.reset()
+        t.set('ArmL1', -1.4 * k + a * 0.7, 0, 0.6 + b * 0.4)
+        t.set('ArmR1', -1.4 * k - a * 0.7, 0, -0.6 + b * 0.4)
+        t.set('LegL1', -0.4 + b * 0.7)
+        t.set('LegR1', -0.3 - b * 0.7)
+        t.set('LegL2', 0.8)
+        t.set('LegR2', 0.7)
+        t.set('Spine1', a * 0.2, b * 0.2, 0)
+        t.set('Neck1', 0.4 * (1 - k), 0, a * 0.3)
         break
       }
       case 'landing': {
