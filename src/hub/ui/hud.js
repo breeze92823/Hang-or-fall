@@ -63,12 +63,12 @@ export function createHud(root, { open, leave, start, sound, hideDuplicates, sto
       const solo = PADS[index].kind === 'solo'
       const d = byId(DIFFICULTIES, pad.difficulty)
       const host = pad.host === own && pad.st === PAD.waiting
-      const key = `${index}|${pad.st}|${pad.size}|${names}|${host}|${pad.difficulty}|${pad.stage}`
+      const key = `${index}|${pad.st}|${pad.size}|${names}|${host}|${pad.difficulty}|${pad.stage}|${pad.tower}`
       const status = pad.st === PAD.closed ? 'GO!' : `${go ? 'STARTING' : 'WAITING'} ${pad.left}S`
       if (key !== partyKey) {
         const fresh = !panel
         partyKey = key
-        const next = el(`<div class="party" ${fresh ? '' : 'style="animation:none"'}><div>${T(solo ? `SOLO · ${d.name}` : `${stageOf(pad.stage)?.code ?? ''} ${d.name} ${names.length}/${pad.size}`)}<div class="names s">${names.map(esc).join(', ')}</div><div class="t st ${go ? 'go' : ''} num"></div></div>
+        const next = el(`<div class="party" ${fresh ? '' : 'style="animation:none"'}><div>${T(solo ? `SOLO · ${d.name}` : `${pad.tower ? 'TOWER' : stageOf(pad.stage)?.code ?? ''} ${d.name} ${names.length}/${pad.size}`)}<div class="names s">${names.map(esc).join(', ')}</div><div class="t st ${go ? 'go' : ''} num"></div></div>
           <div class="bts">${host ? `<button class="btn green" data-do="start">${T('START NOW')}</button>` : ''}<button class="btn" data-do="leave">${T('LEAVE')}</button></div></div>`)
         next.onclick = (e) => {
           const b = e.target.closest('[data-do]')

@@ -13,7 +13,7 @@ const LOOKS = {
   },
   steam: {
     hall: { fog: '#6b7478', ambient: '#8f9a9c', fogDensity: 0.024, hemiSky: '#e6f3f2', hemiGround: '#75827f', lamp: '#eef6e8' },
-    colors: { tileHall: '#cfdcd4', tileRim: '#a9bab2', concrete: '#aab3ad', concreteLit: '#c3ccc5', ceilingHall: '#a4ada8', pipe: '#8a5a34', pipeDark: '#5f3f27', joint: '#a87a3c', grate: '#a3a89a', edge: '#6f7a74', floorPanel: '#98a39c', curb: '#8a5a34', arrow: '#7a2f1c' },
+    colors: { tileHall: '#cfdcd4', tileRim: '#a9bab2', concrete: '#aab3ad', concreteLit: '#c3ccc5', ceilingHall: '#a4ada8', pipe: '#55625f', pipeDark: '#3b4543', joint: '#a87a3c', grate: '#a3a89a', edge: '#6f7a74', floorPanel: '#98a39c', curb: '#8a5a34', arrow: '#7a2f1c' },
   },
   flood: {
     hall: { fog: '#24504a', ambient: '#6d9a8c', fogDensity: 0.023, fogLow: 0.75, hemiSky: '#c4f2dd', hemiGround: '#3f7266', lamp: '#d8ffe6' },

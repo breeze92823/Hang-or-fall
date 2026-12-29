@@ -113,7 +113,7 @@ const T = {
     await click(A, '[data-mode="chained"]')
     await click(A, '[data-difficulty="hard"]')
     await A.evaluate(() => { window.t0 = performance.now() })
-    ok('auto-create after 15 s uses what is chosen', await until(A, (i) => __hub.pads[i].st === 2, D, 17000))
+    ok('auto-create after 25 s uses what is chosen', await until(A, (i) => __hub.pads[i].st === 2, D, 27000))
     const s = await pad(A, D)
     ok('... with mode, difficulty and size', s.mode === 'chained' && s.difficulty === 'hard' && s.size === 4, s)
     ok('the floating text names mode and difficulty', /HARD.*Chained/.test(await A.evaluate((i) => __hub.world.pads.list[i].key, D)))

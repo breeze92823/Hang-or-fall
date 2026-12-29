@@ -25,11 +25,12 @@ export function padText(pad, spec, hostName) {
   if (pad.st === PAD.empty) return { title: 'PARTY', count: `0/${PARTY.max}`, status: 'Touch to create a party', tone: 'white' }
   if (pad.st === PAD.creating) return { title: 'PARTY', count: '...', status: 'Creating party…', tone: 'grey' }
   const extra = [mode, pad.monsters > 1 ? `${pad.monsters} monsters` : ''].filter(Boolean).join(' · ')
-  const q = stageOf(pad.stage) ?? stageOf(1)
+  const q = pad.tower ? { code: 'ENDLESS TOWER' } : stageOf(pad.stage) ?? stageOf(1)
+  const name = pad.tower ? q.code : `STAGE ${q.code}`
   return {
-    title: `STAGE ${q.code} · ${d.name}`, count, tone: pad.st === PAD.waiting ? 'yellow' : 'green',
+    title: `${name} · ${d.name}`, count, tone: pad.st === PAD.waiting ? 'yellow' : 'green',
     status: pad.st === PAD.closed ? 'Here we go!' : `${pad.st === PAD.waiting ? 'Waiting' : 'Starting'} ${pad.left}s`,
-    head: `STAGE ${q.code}  /  ${d.name}`, host: `Host: ${hostName}`, extra,
+    head: `${name}  /  ${d.name}`, host: `Host: ${hostName}`, extra,
   }
 }
 const TONE = { green: '#3fe573', white: '#e9ecea', yellow: '#f2c81b', grey: '#9fc3ca' }
@@ -116,7 +117,7 @@ export function buildPads(group, own, quality) {
     g.beginPath()
     g.roundRect(34, 76, 444, 226, 10)
     g.stroke()
-    comic(g, p.stage ? `${stageOf(p.stage).code}  ${stageOf(p.stage).title}` : worldOf(1).name, 56, 285, 27, { fill: '#fff', width: 0, align: 'left', font: ROUND })
+    comic(g, p.tower ? 'ENDLESS TOWER' : p.stage ? `${stageOf(p.stage).code}  ${stageOf(p.stage).title}` : worldOf(1).name, 56, 285, 27, { fill: '#fff', width: 0, align: 'left', font: ROUND })
     comic(g, t.count, 256, 348, 66, { fill: '#e4e6e4', width: 0.12, stroke: '#000' })
     comic(g, t.status, 256, 412, 38, { fill: TONE[t.tone], width: 0, font: ROUND, max: 480 })
     p.map.needsUpdate = true
@@ -146,6 +147,7 @@ export function buildPads(group, own, quality) {
       for (const p of list) {
         const i = p.spec.index
         const s = pads?.[i] ?? EMPTY[p.spec.kind]
+        p.tower = s.st >= PAD.waiting && s.tower
         p.stage = s.st >= PAD.waiting ? s.stage : 0
         const t = padText(s, p.spec, nameOf(s.host))
         const key = `${t.title}|${t.count}|${t.status}|${t.head}|${t.host}|${t.extra}`

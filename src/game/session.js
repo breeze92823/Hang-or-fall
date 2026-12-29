@@ -44,7 +44,9 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
       }
     }
   })())
-  onMessage(S2C.stage, ({ n }) => {
+  onMessage(S2C.stage, ({ n, floor: f }) => {
+    floor = f ?? 0
+    out = null
     endRescue()
     finished = null
     hud.closeWindow()
@@ -60,6 +62,7 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     tools.set(r.tools)
     const names = { chained: 'CHAINED', redlight: 'RED LIGHT GREEN LIGHT', hyper: 'HYPER' }
     if (names[r.mode]) hud.title(names[r.mode], { chained: 'Your team is chained together. Wait for each other.', redlight: 'Freeze when it turns red. It sees every move.', hyper: 'Everything is faster. You too.' }[r.mode])
+    floor = r.floor ?? 0
     await goTo(r.stage)
     if (setGapRule(tune) || !loaded.get('tunnel0')) await loadAround(player.position.z, pause)
     control.teleport({ x: r.at[0], y: 0, z: r.at[1] }, Math.PI, { look: false })
@@ -90,6 +93,7 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     const go = net.room?.state?.go ?? 0
     if (go && !finished) rows.unshift({ id: 'go', name: `Moving on: ${go}s`, state: `go${go}`, words: 'hurry!' })
     hud.team(rows)
+    out?.left(rows.filter((r) => r.state !== 'caught' && r.state !== 'away' && r.id !== 'go').length, go)
     if (finished) {
       const all = [...(net.room?.state?.players ?? [])].map(([, p]) => p).filter((p) => !p.away)
       const own = net.room?.state?.players?.get(net.id)
@@ -142,7 +146,20 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     if (lines.some((l) => l.amount)) sound.ui('coin')
   })
   let finished = null // the open results window
+  let floor = 0 // Endless Tower
+  let out = null // waiting for the next floor after being caught
+  onMessage(S2C.over, ({ floor: n, best, isBest }) => {
+    out = null
+    run.dead = true
+    releaseLock()
+    hud.over({ floor: n, best, isBest, onHub: returnToHub, onAgain: () => { sound.ui('click'); send(C2S.vote, { go: 'again' }) } })
+  })
   onMessage(S2C.clear, (m) => {
+    if (m.floor) {
+      run.done = true
+      sound.ui('spawn')
+      return hud.title(`FLOOR ${m.floor} CLEARED!`, others.size ? 'Up to the next one when your team is done.' : 'Up to the next one!')
+    }
     const q = stageOf(m.stage)
     run.done = true
     bloxity.setGameplay(false)
@@ -235,8 +252,17 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     sound.play('bite')
   })
 
-  onMessage(S2C.dead, async ({ revive }) => {
+  onMessage(S2C.dead, async ({ revive, tower }) => {
     if (run.dead) return
+    if (tower) {
+      // No second try here: watch the clock of the others.
+      run.dead = true
+      hud.dead(true)
+      hud.black(true)
+      sound.set('muffled', true)
+      if (others.size) out = hud.out({ floor, onHub: returnToHub })
+      return
+    }
     run.dead = true
     hud.dead(true)
     hud.black(true)
@@ -482,7 +508,7 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
       // First sight of a hall.
       if (s.kind === 'hall' && !spawning && player.state !== ST.dead && player.state !== ST.caught && !run.seen) {
         run.seen = true
-        hud.title(`${stageOf(stage).code}  ${s.title}`, s.tip)
+        hud.title(floor ? `FLOOR ${floor}` : `${stageOf(stage).code}  ${s.title}`, floor ? `${s.title}. ${s.tip}` : s.tip)
       }
       // Checkpoint line: shown at once, paid by the server.
       if (!run.done && !spawning && p.z < layout.finish.line && player.state === ST.ground) {

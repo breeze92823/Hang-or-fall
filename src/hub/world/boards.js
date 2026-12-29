@@ -14,7 +14,7 @@ const stageCode = (n) => STAGES.find((q) => q.n === n)?.code ?? '-'
 
 const SPECS = [
   { id: 'played', title: 'MOST TIME PLAYED', c: ['#a862e8', '#7a35c4'], x: -3.0, y: 5.5, w: 5.8, h: 2.7, show: hours },
-  { id: 'escapes', title: 'MOST ESCAPES', c: ['#e6bd2c', '#b98a0c'], x: 3.0, y: 5.5, w: 5.8, h: 2.7, show: String },
+  { id: 'tower', title: 'ENDLESS TOWER THIS WEEK', c: ['#e6bd2c', '#b98a0c'], x: 3.0, y: 5.5, w: 5.8, h: 2.7, show: (n) => `FLOOR ${n}` },
   { id: 'stages', title: 'HIGHEST STAGE', c: ['#4fbf6e', '#2c8f49'], x: -4.85, y: 2.4, w: 4.6, h: 2.75, show: stageCode, foot: true },
   { id: 'times', title: 'BEST TIMES', c: ['#3f8fe0', '#2566b4'], x: 0, y: 2.4, w: 4.6, h: 2.75, show: clock, modes: true, foot: true, ring: '#4db4f0' },
   { id: 'stars', title: 'MOST STARS', c: ['#e6892c', '#b85d10'], x: 4.85, y: 2.4, w: 4.6, h: 2.75, show: String, foot: true },

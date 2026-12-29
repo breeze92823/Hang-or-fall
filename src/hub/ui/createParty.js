@@ -2,6 +2,7 @@
 // change is sent as a draft, so a party that creates itself uses exactly what is on screen.
 import { DEFAULT_SETTINGS, DIFFICULTIES, MODES, MONSTERS, PARTY, byId, difficultyUnlocked, modeUnlocked, totalEscapes } from '../shared/config.js'
 import { PER_WORLD, STAGES, WORLDS, countStars, nextStage, stageOf, stageUnlocked, starsNeeded, totalStars } from '../../shared/stages.js'
+import { TOWER, TRIAL_MODES, towerCoins, towerOpen, trialCoins, trialId, weekOf } from '../../shared/tower.js'
 import { clock } from '../world/boards.js'
 import { H2S } from '../shared/protocol.js'
 import { mapPicture } from '../world/paint.js'
@@ -81,15 +82,32 @@ export function createPartyWindow(root, api) {
   // The stages of the world being looked at: stars, locks, the chosen one.
   function paintStages() {
     const me = save()
+    if (world === WORLDS.length) return paintTower(me)
     const q = WORLDS[world]
     const list = STAGES.filter((t) => t.world === world)
     w.querySelector('.map').style.setProperty('--tint', q.tint ? `${q.tint}` : 'transparent')
-    w.querySelector('.map').innerHTML = `<div class="cap"><button data-world="-1" aria-label="Previous world" ${world ? '' : 'disabled'}>${T('&lt;')}</button>${T(`${world + 1}. ${q.name}`)}<button data-world="1" aria-label="Next world" ${world < WORLDS.length - 1 ? '' : 'disabled'}>${T('&gt;')}</button></div>
+    w.querySelector('.map').innerHTML = `<div class="cap"><button data-world="-1" aria-label="Previous world" ${world ? '' : 'disabled'}>${T('&lt;')}</button>${T(`${world + 1}. ${q.name}`)}<button data-world="1" aria-label="Next world">${T('&gt;')}</button></div>
       <div class="stgs" style="--n:${PER_WORLD}">${list.map((t) => {
         const ok = stageUnlocked(me, t.n)
         const st = me.stages?.[t.n]?.s ?? 0
         return `<button class="opt stg ${ok ? '' : 'lk'} ${t.n === s.stage ? 'sel' : ''} ${t.finale ? 'fin' : ''}" data-stage="${t.n}" aria-pressed="${t.n === s.stage}" aria-label="Stage ${t.code}, ${t.title}${ok ? `, ${countStars(st)} of 3 stars` : ', locked'}">${ok ? T(t.code) : `<span class="lk2">${I.LOCK}</span>`}<i>${[1, 2, 4].map((b) => `<b class="${st & b ? 'on' : ''}">★</b>`).join('')}</i></button>`
       }).join('')}</div>`
+  }
+  function paintTower(me) {
+    const open = towerOpen(me)
+    const m = w.querySelector('.map')
+    const best = me.tower.week === weekOf(Date.now()) ? me.tower.best : 0
+    m.style.setProperty('--tint', '#5a2ea6')
+    m.innerHTML = `<div class="cap"><button data-world="-1" aria-label="Previous world">${T('&lt;')}</button>${T('ENDLESS TOWER')}<button disabled aria-hidden="true">${T('&gt;')}</button></div>
+      <div class="stgs" style="--n:1"><button class="opt stg twr ${open ? '' : 'lk'} ${s.tower ? 'sel' : ''}" data-tower="1" aria-pressed="${s.tower}">${open ? T(best ? `THIS WEEK: FLOOR ${best}` : 'START AT FLOOR 1') : `<span class="lk2">${I.LOCK}</span>`}<i>${open ? `Best ever: ${me.tower.all || '-'}` : `Clear stage ${stageOf(TOWER.needs).code}`}</i></button></div>`
+  }
+  const TOWER_TEXT = `No second tries: who is caught is back on the next floor, if the team gets there. Floor 1 pays ${towerCoins(1)} coins, every floor more.`
+  // What a finale pays once more in this mode, or ''.
+  function trialText(mode) {
+    const t = stageOf(s.stage)
+    if (s.tower || !t.finale || !TRIAL_MODES.includes(mode)) return ''
+    if (save().trials.includes(trialId(t.world, mode))) return 'World challenge done!'
+    return `World challenge: +${trialCoins(t.world)} coins, once${mode === 'chained' ? ', for a team' : ''}.`
   }
   function aboutStage(n) {
     const t = stageOf(n)
@@ -114,12 +132,12 @@ export function createPartyWindow(root, api) {
   }
 
   function paint(changed) {
-    const least = stageOf(s.stage).monsters ?? 1 // deeper stages have more of them
+    const least = s.tower ? 1 : stageOf(s.stage).monsters ?? 1 // deeper stages have more of them
     if (s.monsters < least) { s.monsters = least; w.querySelector('[data-step="monsters"] output').innerHTML = `<i>${least}</i>` }
     const d = byId(DIFFICULTIES, s.difficulty)
     const m = byId(MODES, s.mode)
-    if (!changed || changed === 'stage') paintStages()
-    w.querySelector('.about').textContent = !changed || changed === 'stage' ? aboutStage(s.stage) : m.about && changed === 'mode' ? m.about : m.about && s.mode !== 'standard' && changed !== 'difficulty' ? m.about : d.about
+    if (!changed || changed === 'stage' || changed === 'tower') paintStages()
+    w.querySelector('.about').textContent = changed === 'tower' ? TOWER_TEXT : !changed || changed === 'stage' ? aboutStage(s.stage) : changed === 'mode' && trialText(s.mode) ? trialText(s.mode) : m.about && changed === 'mode' ? m.about : m.about && s.mode !== 'standard' && changed !== 'difficulty' ? m.about : d.about
     for (const b of w.querySelectorAll('[data-mode]')) { b.classList.toggle('sel', b.dataset.mode === s.mode); b.setAttribute('aria-pressed', b.dataset.mode === s.mode) }
     for (const b of w.querySelectorAll('[data-difficulty]')) { b.classList.toggle('sel', b.dataset.difficulty === s.difficulty); b.setAttribute('aria-pressed', b.dataset.difficulty === s.difficulty) }
     for (const [key, lim] of [['size', PARTY], ['monsters', { ...MONSTERS, min: least }]]) {
@@ -149,9 +167,16 @@ export function createPartyWindow(root, api) {
     }
     const { mode, difficulty } = b.dataset
     if (b.dataset.world) {
-      world = Math.max(0, Math.min(WORLDS.length - 1, world + Number(b.dataset.world)))
+      world = Math.max(0, Math.min(WORLDS.length, world + Number(b.dataset.world)))
       paintStages()
-      w.querySelector('.about').textContent = WORLDS[world].about
+      w.querySelector('.about').textContent = WORLDS[world]?.about ?? TOWER_TEXT
+      return sound('select')
+    }
+    if (b.dataset.tower) {
+      w.querySelector('.about').textContent = TOWER_TEXT
+      if (!towerOpen(save())) { sound('locked'); return again(b, 'shake') }
+      s.mode = 'standard'
+      set('tower', true)
       return sound('select')
     }
     if (b.dataset.stage) {
@@ -161,6 +186,7 @@ export function createPartyWindow(root, api) {
         sound('locked')
         return again(b, 'shake')
       }
+      s.tower = false
       set('stage', n)
       again(w.querySelector(`[data-stage="${n}"]`), 'pick')
       return sound('select')
@@ -170,7 +196,7 @@ export function createPartyWindow(root, api) {
       again(b, 'shake')
       return again(mode ? w.querySelector('.needm') : b.querySelector('.need2'), 'hi')
     }
-    if (mode) set('mode', mode)
+    if (mode) { if (s.tower) { s.tower = false; world = stageOf(s.stage).world; paintStages() } set('mode', mode) }
     if (difficulty) set('difficulty', difficulty)
     again(b, 'pick')
     sound('select')

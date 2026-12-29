@@ -14,6 +14,17 @@ for (const [name, o] of [['desk', { w: 1280, h: 720 }], ['ls', { w: 740, h: 360,
   await p.evaluate(() => __hub.windows.close())
   await go(p, 4, 0); await go(p, ...PADS.d); await sleep(500)
   await p.screenshot({ path: `${out}/pick-${name}.jpg`, type: 'jpeg', quality: 80 })
+  for (const n of [4, 9, 1]) {
+    // World 5, the tower, and back; a finale in Hyper.
+    await p.evaluate((n) => { const go = (d) => document.querySelector(`[data-world="${d}"]`)?.click(); for (let i = 0; i < 9; i++) go(-1); for (let i = 1; i < n; i++) go(1) }, n)
+    await sleep(250)
+    await p.screenshot({ path: `${out}/pick-${name}-${n}.jpg`, type: 'jpeg', quality: 80 })
+  }
+  await p.evaluate(() => { __hub.net.send('cancel') }); await sleep(300)
+  await p.evaluate(() => __hub.windows.open('style')); await sleep(400)
+  await p.screenshot({ path: `${out}/style-${name}.jpg`, type: 'jpeg', quality: 80 })
+  await p.evaluate(() => __hub.windows.close())
+  await go(p, 3, 0); await sleep(200); await go(p, ...PADS.d); await sleep(400)
   const small = await p.evaluate(() => [...document.querySelectorAll('.cp button')].map((e) => { const r = e.getBoundingClientRect(); return [e.ariaLabel || e.textContent.trim(), Math.round(r.width), Math.round(r.height), r.bottom > innerHeight || r.right > innerWidth] }).filter((q) => q[1] < 44 || q[2] < 44 || q[3]))
   console.log(name, 'too small or off screen:', JSON.stringify(small), 'errors', p.errors.length)
   await p.browserContext().close()

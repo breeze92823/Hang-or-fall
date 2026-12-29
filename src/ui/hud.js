@@ -184,6 +184,20 @@ export function createHud({ onAbility, onWindow, onTool }) {
       }
     },
 
+    // Endless Tower: caught, but a teammate can still reach the next floor.
+    out({ floor, onHub }) {
+      const w = windowOf(`<h2>CAUGHT!</h2><p>You are back on floor ${floor + 1} if a teammate gets there.</p><p class="wait" aria-live="polite"></p><div><button class="btn plain hub">TO THE HUB</button></div>`, 'death')
+      w.querySelector('.hub').onclick = onHub
+      const e = w.querySelector('.wait')
+      return { left: (n, s) => text(e, s ? `Next floor in ${s} s` : `${n} still climbing`) }
+    },
+    over({ floor, best, isBest, onHub, onAgain }) {
+      const w = windowOf(`<h2>TOWER RUN OVER</h2><div class="stats"><div><b>${floor}</b>floor${floor === 1 ? '' : 's'} cleared</div><div><b>${best || '-'}</b>${isBest ? 'new best this week!' : 'best this week'}</div></div>
+        <div><button class="btn again">AGAIN</button><button class="btn plain hub">TO THE HUB</button></div>`, 'death')
+      w.querySelector('.hub').onclick = onHub
+      w.querySelector('.again').onclick = onAgain
+    },
+
     // The death window stays in the centre: Bloxity may show banners along the edges.
     death({ time, stage, revive, onRespawn, onRevive }) {
       const w = windowOf(`<h2>CAUGHT!</h2><p>It heard you. Stay above the floor.</p>

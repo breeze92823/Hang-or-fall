@@ -445,3 +445,6 @@ html:has(.hubui), html:has(.hubui) body { margin: 0; height: 100%; overflow: hid
 .cp .map::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--tint, transparent); opacity: 0.45; mix-blend-mode: multiply; }
 
 .sty { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8, transparent 40%), conic-gradient(var(--c1), var(--c2), var(--c3), var(--c1)); box-shadow: 0 0 0 0.16em #10242b, 0 0 1em var(--c1); }
+
+.twr .t { font-size: 1.9em; }
+.twr i { font: 600 max(11px, 1.1em)/1 var(--round); }

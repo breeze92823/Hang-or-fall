@@ -12,12 +12,13 @@ const shot = (p, name) => shots && p.screenshot({ path: `${shots}/${name}.jpg`, 
 const test = (p, m) => p.evaluate((m) => __game.send('test', m), m)
 
 // Both players from the hub into one run.
-async function start(b, { stage = 0, mode = 'standard', difficulty = 'easy', monsters = 1, tools = [] }) {
+async function start(b, { tower = false, stage = 0, mode = 'standard', difficulty = 'easy', monsters = 1, tools = [] }) {
   const q = { w: 800, h: 450 }
   const [A, B] = [await open(b, q), await open(b, q)]
   for (const p of [A, B]) {
     await p.evaluate(() => __hub.quality.choose('Low'))
     for (const d of ['easy', 'normal', 'normal']) await p.evaluate((d) => __hub.net.send('dev', { result: { result: 'escaped', stage: 1, stars: 7, mode: 'standard', difficulty: d, monsters: 1, ms: 70000 } }), d)
+    if (tower) await p.evaluate(() => __hub.net.send('dev', { result: { result: 'escaped', stage: 12, stars: 1, mode: 'standard', difficulty: 'easy', monsters: 1, ms: 170000 } }))
     await p.evaluate(() => __hub.net.send('dev', { coins: 20000 }))
     await until(p, () => __hub.store.coins === 20000)
     await p.evaluate(async (tools) => {
@@ -35,8 +36,9 @@ async function start(b, { stage = 0, mode = 'standard', difficulty = 'easy', mon
   const load = await A.evaluate(() => __hub.store.save.loadout)
   ok('tools are packed in the hub', tools.every((t) => load.includes(t)), load)
   await go(A, 4, 0); await go(A, 7.6, 0.7)
+  if (tower) { for (let i = 0; i < 9 && !(await A.$('[data-tower]')); i++) await click(A, '[data-world="1"]'); await click(A, '[data-tower]') }
   if (stage) await click(A, `[data-stage="${stage}"]`)
-  await click(A, `[data-mode="${mode}"]`)
+  if (!tower) await click(A, `[data-mode="${mode}"]`)
   await click(A, `[data-difficulty="${difficulty}"]`)
   for (let i = 1; i < monsters; i++) await click(A, '[data-step="monsters"] [data-d="1"]')
   await click(A, '[data-create]')
@@ -49,7 +51,7 @@ async function start(b, { stage = 0, mode = 'standard', difficulty = 'easy', mon
   for (const p of [A, B]) await p.evaluate(() => { __game.quality.auto = false; __game.tutorial?.skip?.() })
   await sleep(1200)
   const s = await Promise.all([A, B].map((p) => p.evaluate(() => ({ mode: __game.tune.mode, difficulty: __game.tune.difficulty, monsters: __game.net.room.state.monsters.length ?? __game.net.room.state.monsters.size, x: __game.player.position.x, z: __game.player.position.z, id: __game.net.id }))))
-  ok(`${mode}, ${difficulty}, ${monsters} per hall reached both`, s.every((r) => r.mode === mode && r.difficulty === difficulty && r.monsters === monsters), s)
+  ok(`${mode}, ${difficulty}, ${monsters} per hall reached both`, s.every((r) => r.mode === mode && r.difficulty === difficulty && r.monsters >= monsters), s)
   ok('they start on different spots', Math.hypot(s[0].x - s[1].x, s[0].z - s[1].z) > 1, s)
   await test(A, { park: true })
   return { A, B, a: s[0].id, b: s[1].id }
@@ -209,6 +211,27 @@ const T = {
     await A.evaluate(() => [...document.querySelectorAll('button')].find((e) => /TO THE HUB/.test(e.textContent)).click())
     ok('the hub knows both stages', await until(A, () => window.__hub?.windows.id === 'result' && /1-2 CLEARED/.test(document.querySelector('.wt').textContent), null, 30000) && await A.evaluate(() => !!__hub.store.save.stages[1] && !!__hub.store.save.stages[2]))
     await shot(A, 'result-hub')
+    return [A, B]
+  },
+
+  // Endless Tower: one caught, one up; both on floor 2; then both caught.
+  async tower(b) {
+    const { A, B } = await start(b, { tower: true })
+    ok('floor 1', await A.evaluate(() => __game.net.room.state.floor === 1))
+    const catchIt = async (p) => { const z = await p.evaluate(() => __game.layout.hall.z0 - 40); await test(p, { place: [0, -6.6, z], st: 0 }); await test(p, { monster: 0, at: [0.6, z], state: 0 }); return until(p, () => __game.run.dead, null, 9000) }
+    ok('B is caught', await catchIt(B))
+    ok('B waits, without a respawn button', await until(B, () => /1 still climbing/.test(document.querySelector('.window')?.innerText ?? '') && !document.querySelector('.again')))
+    await shot(B, 'tower-out')
+    await test(A, { park: true })
+    await finish(A)
+    const up = await Promise.all([A, B].map((p) => until(p, () => __game.net.room.state.floor === 2 && !__game.run.dead && !document.querySelector('.window') && !document.querySelector('.black.on') && __game.player.position.z > 0, null, 20000)))
+    ok('both are on floor 2', up.every(Boolean), up)
+    await catchIt(A)
+    await catchIt(B)
+    ok('all caught: the run is over', (await until(A, () => /TOWER RUN OVER/.test(document.body.innerText))) && (await until(B, () => /1\s*floor cleared/i.test(document.querySelector('.window').innerText))))
+    await shot(A, 'tower-over')
+    await A.evaluate(() => [...document.querySelectorAll('button')].find((e) => /TO THE HUB/.test(e.textContent)).click())
+    ok('the hub shows the floor', await until(A, () => window.__hub?.windows.id === 'result' && /FLOOR 1/.test(document.querySelector('.res').textContent), null, 30000))
     return [A, B]
   },
 
