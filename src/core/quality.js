@@ -31,7 +31,21 @@ export function setChosenQuality(name) {
 }
 export const holdQuality = (s) => { hold = Math.max(hold, s) }
 
+// Battery saver: 30 pictures a second (hub settings). Chosen on this device, kept here.
+const SAVER = 'hof.saver'
+let saver = false
+try { saver = localStorage.getItem(SAVER) === '1' } catch { /* storage blocked: off */ }
+export const batterySaver = () => saver
+export function setBatterySaver(on) {
+  saver = on
+  hold = 4
+  try { localStorage.setItem(SAVER, on ? '1' : '0') } catch { /* lasts for this page */ }
+}
+// True when this frame is to be left out. A little slack, so 60 Hz screens give a steady 30.
+export const skipFrame = (ms) => saver && ms < 29
+
 export function sampleFrame(ms) {
+  if (saver) ms *= 0.5 // judged as if at full speed
   if (!quality.auto || document.hidden || ms > 400) return
   if (hold > 0) { hold -= ms / 1000; sum = frames = clock = 0; return }
   sum += ms
@@ -44,15 +58,15 @@ export function sampleFrame(ms) {
   if (avg > A.slowMs) {
     good = 0
     // Fewer pixels first (invisible in play), then a lower level.
-    if (dprScale > A.minDprScale + 0.01) dprScale = Math.max(A.minDprScale, dprScale - 0.2)
+    if (dprScale > A.minDprScale + 0.01) dprScale = Math.max(A.minDprScale, dprScale - (avg > A.slowMs * 1.35 ? 0.2 : 0.1)) // far too slow: a bigger step
     else if (i > 0) { level = QUALITY_ORDER[i - 1]; dprScale = 0.8 }
     else return
     emit()
-  } else if (avg < A.fastMs && raises < 2) {
+  } else if (avg < A.fastMs && raises < 4) {
     if (++good < 5) return
     good = 0
     raises++
-    if (dprScale < 1) dprScale = Math.min(1, dprScale + 0.2)
+    if (dprScale < 1) dprScale = Math.min(1, dprScale + 0.1)
     else if (i < QUALITY_ORDER.indexOf(chosen)) level = QUALITY_ORDER[i + 1]
     else return
     emit()

@@ -15,7 +15,7 @@ import { ABILITIES, HANG, RESCUE, ST } from '../shared/rules.js'
 import { ROOM } from '../shared/layout.js'
 import { getRun, returnToHub } from '../hub/interface.js'
 import { LIGHT } from '../shared/run.js'
-import { stageOf } from '../shared/stages.js'
+import { loadStage, stageOf } from '../shared/stages.js'
 import { finishFx, styleOf } from './style.js'
 import { setRun, tune } from './tune.js'
 import { withHallFog } from '../world/material.js'
@@ -165,6 +165,7 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     bloxity.setGameplay(false)
     if (!run.hub) return hud.title('CLEARED!', `${q.code} ${q.title}`)
     sound.ui('spawn')
+    if (m.next) loadStage(m.next.n).catch(() => {}) // fetched while the results are read
     finished = hud.finished({
       ...m, info: q, nextInfo: m.next && stageOf(m.next.n), solo: others.size === 0,
       onHub: returnToHub,

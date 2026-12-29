@@ -6,7 +6,7 @@ import { installDebug, perf, showFps, updateDebug } from './core/debug.js'
 import { clearInput, inputState, installInput, onKey, releaseLock, setLockRule } from './core/input.js'
 import { colliderCount, initPhysics, stepPhysics } from './core/physics.js'
 import { createPostFx } from './core/postfx.js'
-import { holdQuality, onQuality, quality, sampleFrame, setChosenQuality } from './core/quality.js'
+import { holdQuality, onQuality, skipFrame, quality, sampleFrame, setChosenQuality } from './core/quality.js'
 import * as audio from './audio/audio.js'
 import * as mood from './audio/mood.js'
 import { CharacterView } from './avatar/characterView.js'
@@ -355,6 +355,7 @@ let shotCam = null
 const view = { x: 0, y: 0, z: 0, yaw: 0, state: 0, grounded: true, speed: 0, vy: 0, sway: player.sway, hands: null, climb: 0, pitch: 0 }
 function frame(now) {
   const ms = now - last
+  if (skipFrame(ms)) return
   last = now
   const dt = Math.min(0.1, Math.max(0.001, ms / 1000))
   time += dt
@@ -446,6 +447,7 @@ if (DEV) {
     teleport: async (x, y, z, facing) => { await loadAround(z, pause); control.teleport({ x, y, z }, facing) },
     get cam() { return (shotCam ??= { x: 0, y: 1.6, z: 14, yaw: 0, pitch: 0 }) },
     freeCam: () => { shotCam = null },
+    colliders: colliderCount,
     frame,
   }
 }

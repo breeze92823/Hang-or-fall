@@ -20,7 +20,7 @@ const { hall } = new Layout(maze)
 const pts = maze.route.map((n) => maze.nodes[n]).map(([x, z, y]) => ({ x, y: y - HANG.reach, z: z + hall.z0 }))
 const bots = []
 for (let i = 0; i < 9; i++) {
-  const room = await new Client('ws://localhost:2567').joinById(roomId, { name: `Climber ${i + 1}` })
+  const room = await new Client(process.env.GAME_WS ?? 'ws://localhost:2567').joinById(roomId, { name: `Climber ${i + 1}` })
   room.onMessage('*', () => {})
   const o = { room, seg: i * 8, dir: 1, at: { ...pts[i * 8] } }
   room.send('test', { place: [o.at.x, o.at.y, o.at.z], st: 2 })
@@ -50,8 +50,7 @@ for (let i = 0; i < 9; i++) {
 await p.evaluate(async () => {
   const g = __game
   g.audio.start()
-  const { MAZES } = await import('/src/shared/mazes.js')
-  const { hallOf, HALL, SECTIONS } = await import('/src/shared/layout.js')
+  const { HALL } = await import('/src/shared/layout.js')
   const log = (window.__soak = { frames: [], long: 0, catches: 0, runs: 0, peak: 0, clipped: 0, tracks: {}, voices: 0 })
   // Loudness after the limiter.
   await new Promise((r) => setTimeout(r, 1500))
@@ -61,9 +60,8 @@ await p.evaluate(async () => {
   limiter.connect(an)
   const buf = new Float32Array(2048)
   // The autopilot: real stick, camera and buttons.
-  const plan = (index) => {
-    const hall = hallOf(index)
-    const maze = MAZES[index]
+  const plan = () => {
+    const { hall, maze } = g.layout
     const nodes = maze.nodes.map(([x, z, y, type]) => ({ x, z: z + hall.z0, type }))
     const pipes = maze.pipes
     const joined = (a, c) => pipes.some(([q, w]) => (q === a && w === c) || (q === c && w === a))
@@ -83,14 +81,13 @@ await p.evaluate(async () => {
     out.push({ ...nodes[maze.exit], last: true })
     return { out, hall }
   }
-  let area = 0
-  let route = plan(0)
+  let route = plan()
   let i = 0
   let wait = 0
   let last = performance.now()
   let lost = 0
   let before = 0
-  const again = () => { area = 0; route = plan(0); i = 0; lost = 0 }
+  const again = () => { route = plan(); i = 0; lost = 0 }
   const tick = () => {
     const now = performance.now()
     const ms = now - last
@@ -120,10 +117,7 @@ await p.evaluate(async () => {
         route.leaving = true
         tx = 0
         tz = Math.abs(pos.x) > 1 && pos.z > hall.z1 + 2 ? pos.z : hall.z1 - 40
-        const end = SECTIONS.find((s) => s.kind === 'tunnel' && s.index === area + 1)
-        if (pos.z < end.line - 2) {
-          if (area === 0) { area = 1; route = plan(1); i = 0 } else { log.runs++; g.send('respawn'); again(); wait = now + 2500 }
-        }
+        if (pos.z < g.layout.finish.line - 1.5) { log.runs++; g.send('respawn'); again(); wait = now + 2500 }
       }
       const dx = tx - pos.x
       const dz = tz - pos.z

@@ -17,6 +17,8 @@
     "test:runs": "node tools/runs.mjs",
     "test:ui": "node tools/ui.mjs",
     "test:bloxity": "node tools/bloxity.mjs",
+    "test:long": "node tools/longplay.mjs",
+    "test:runs": "node tools/runs.mjs",
     "test:soak": "node tools/soak.mjs",
     "make:hub-audio": "node hub-tools/make-audio.mjs",
     "test:hub": "node hub-tools/test.mjs"

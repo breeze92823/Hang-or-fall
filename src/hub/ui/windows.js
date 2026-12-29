@@ -4,6 +4,7 @@ import { DIFFICULTIES, GIFTS, LOADOUT, MODES, SEASON, SHOP, STYLES, STYLE_KINDS,
 import { LAST_STAGE, WORLDS, STAGES, countStars, highestCleared, nextStage, stageCoins, stageOf, totalStars } from '../../shared/stages.js'
 import { TRIAL_MODES, towerCoins, weekOf } from '../../shared/tower.js'
 import * as bloxity from '../../core/bloxity.js'
+import { batterySaver, setBatterySaver } from '../../core/quality.js'
 import * as platform from '../platform.js'
 import { setSetting, settings } from '../settings.js'
 import { clock, hours } from '../world/boards.js'
@@ -157,7 +158,7 @@ export function createWindows(root, api) {
   }
   const earn = (icon, name, text, btn = '') => `<div class="card row2"><span class="ic">${icon}</span><b class="s">${name}<small>${text}</small></b>${btn}</div>`
   const range = (key, icon, name, a, b, step, show) => `<div class="card row2"><span class="ic">${icon}</span><b class="s">${name}</b><input type="range" aria-label="${name}" data-set="${key}" min="${a}" max="${b}" step="${step}" value="${settings[key]}" style="--v:${((settings[key] - a) / (b - a)) * 100}%">${T(show(settings[key]), 'num out')}</div>`
-  const calmRow = () => `<div class="card row2"><span class="ic">${I.EYE}</span><b class="s">Reduced motion<small>No shaking, zooming or flicker</small></b><button class="sw" role="switch" data-act="calm" aria-checked="${settings.calm}" aria-label="Reduced motion"></button></div>`
+  const calmRow = () => `<div class="card row2"><span class="ic">${I.WATCH}</span><b class="s">Battery saver<small>30 pictures a second: cooler phone, longer play</small></b><button class="sw" role="switch" data-act="saver" aria-checked="${batterySaver()}" aria-label="Battery saver"></button></div><div class="card row2"><span class="ic">${I.EYE}</span><b class="s">Reduced motion<small>No shaking, zooming or flicker</small></b><button class="sw" role="switch" data-act="calm" aria-checked="${settings.calm}" aria-label="Reduced motion"></button></div>`
 
   function loadout(s) {
     const used = s.loadout.length
@@ -267,6 +268,7 @@ export function createWindows(root, api) {
       return
     }
     if (d.act === 'close') return close()
+    if (d.act === 'saver') { setBatterySaver(!batterySaver()); b.setAttribute('aria-checked', batterySaver()); return sound('select') }
     if (d.act === 'calm') { setSetting('calm', !settings.calm); b.setAttribute('aria-checked', settings.calm); return sound('select') }
     if (d.act === 'login') return platform.login()
     if (d.act === 'copy') {

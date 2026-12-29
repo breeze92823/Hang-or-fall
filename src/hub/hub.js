@@ -1,6 +1,7 @@
 // The hub: builds the hall, connects, runs the frame loop, and takes itself apart completely
 // when a run starts. createHub() resolves once it can be played; done resolves when it is over,
 // with { run, address } of the run to enter.
+import { skipFrame } from '../core/quality.js'
 import { nextStage } from '../shared/stages.js'
 import { PerspectiveCamera, Raycaster, SRGBColorSpace, Vector2, WebGLRenderer } from 'three'
 import * as bloxity from '../core/bloxity.js'
@@ -349,6 +350,7 @@ export async function createHub({ progress = () => {}, wanted = '' } = {}) {
   const perf = { fps: 60, ms: 16, calls: 0, tris: 0 }
   function frame(t) {
     const ms = t - last
+    if (skipFrame(ms)) return
     last = t
     const dt = Math.min(0.1, Math.max(0.001, ms / 1000))
     time += dt

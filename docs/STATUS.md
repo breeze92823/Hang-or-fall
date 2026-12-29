@@ -1,37 +1,33 @@
 # Status (29 December 2026)
 
-All ten phases are built. Nothing is committed, pushed or deployed. Everything was tested on one Windows PC (Intel Iris Plus graphics, Chrome); no real phone and no human playtest yet.
+48 stages in 8 worlds, stars, team votes, world challenges and the Endless Tower are built. Not deployed from here. Everything was tested on one Windows PC (Intel Iris Plus graphics, Chrome). **No real phone, no real Bloxity portal and no human playtest yet.**
+
+## Content
+| World | New | Monsters | First clear (estimate, Easy) |
+|---|---|---|---|
+| 1 Pillar Halls | jumps | 1, finale 2 | 12 to 15 min |
+| 2 Rust Works | red pipes break after 2.7 s | 2 | 14 to 16 |
+| 3 Steam Plant | vents blow 1.7 s of every 5.2 s | 2 | 15 to 17 |
+| 4 Flooded Cisterns | water: slower, louder | 2 | 16 to 19 |
+| 5 Cold Storage | ice: hands slip when you stop | 2 to 3 | 17 to 20 |
+| 6 Blackout Wing | most lamps dead | 2 to 3 | 18 to 26 |
+| 7 Machine Halls | pipes that travel | 3 | 19 to 26 |
+| 8 The Nest | everything | 3 | 21 to 24 |
+
+All first clears on Easy: 14.4 hours by the estimate of `check:maze` (a simulated beginner). Stars, Normal and Hard, 24 world challenges and the tower come on top. An expert needs about 2 h 40 min for all 48 (3 to 4.5 min each), so real numbers depend on real players.
+
+Coins: first clears pay 60 (1-1) to 436 (8-6) on Easy, replays 40 %, every new star 15, challenges 120 to 400, tower floors 26 and up. Permanent things cost 17,950 (tools, upgrades, shop) and 17,600 (styles, only looks).
 
 ## Measured
 | What | Result | Where from |
 |---|---|---|
-| 15 minutes, 10 players, 1280x720, High | 60 FPS, 95 % of frames under 19 ms, 8 frames over 50 ms, memory 31 to 28 MB, no errors | PC, `test:soak` |
-| Phone screen, CPU slowed 4x, 10 players | 60 FPS (Medium and Low), about 44 draw calls, 52k triangles | **emulated** |
-| Phone screen, CPU slowed 6x, 10 players | 43 FPS Medium, 49 FPS Low | **emulated** |
-| Next hall loading while running | worst frame 36 ms, 79 ms at 4x slowdown | PC / **emulated** |
-| Download until playable | 1.8 MB | production build |
-| Time until playable | 3.5 s; 7.8 s at 4x slowdown and 20 Mbit/s; 10.2 s at 6x and 5 Mbit/s | PC / **emulated** |
-| Network per player | 0.7 KB/s down, 0.15 KB/s up | 10 scripted players |
-| Server | 10 players: 2 % of a core, 90 MB. 100 players in 10 rooms: 6 %, 148 MB | PC |
-| Others' movement at 200 ms with stalls | no backward or frozen frames, drawn 0.5 s behind | through a proxy |
-| Sound after the limiter | highest peak 0.91, nothing clipped, 13 voices at most | `test:soak` |
-| Area 1 | autopilot 2:25. Estimate: expert 3:04, first time 11:33 | `test:route`, `check:maze` |
-| Area 2 | autopilot 2:30. Estimate: expert 3:11, first time 13:52 | same |
-
-## Runs from the hub
-Tested on one PC with two browser players through the real hub (`test:runs`, `test:hub`, `realrun.mjs`) and with server tests. Nobody has played these by hand yet, so the balance is a first guess.
-
-| Feature | Status | Notes |
-|---|---|---|
-| Party in one private hall, own start spots, 1 to 3 monsters per hall | Done | Up to 6 players in a server test, 2 in browsers |
-| Escapes, catches and leaving reported to the hub | Done | One count of Coins in hub and run |
-| Easy, normal, hard | Done | Wider gaps, smaller grab reach, faster monsters. The autopilot finishes both halls on all three without a fall |
-| Seven tools and their eight upgrades | Done | Used ones leave the save. Values: hub's `config.js`, `shared/run.js` |
-| Red Light Green Light, Hyper, Chained | Done | Numbers in `shared/run.js` |
-| Escape window, lobby door, stalls pointing to the hub | Done | |
-| Party room gone | Done | Back to the hub after about 20 s |
-
-A guest who is not signed in gets a new save on each visit to the hub, so results are only kept for signed-in players.
+| Every stage played by the autopilot with the real controls | 48 of 48, no falls | `test:route` |
+| Every stage, three difficulties, against the rules | 48 of 48 | `check:maze` |
+| Phone screen, CPU slowed 6x, 10 players, stages 1, 12, 40, 48 | 51 to 59 FPS Medium, 59 to 60 Low; at most 65 draw calls, 93k triangles | **emulated**, `tools/phone.mjs 6` |
+| Stage change | 1.1 to 1.8 s at 6x slowdown | **emulated** |
+| All 48 stages in one sitting, one page, one room | memory flat, no errors | `test:long` |
+| Network per player | 0.7 KB/s down, 0.15 KB/s up | `test:load` |
+| Server, 100 players in 10 rooms | 5 % of a core, 104 MB; all halls in memory: +39 MB | PC |
 
 ## Bloxity
 "Stand-in" = a fake SDK that records every call (`test:bloxity`); avatar files, emotes and walks came from the real CDN. Nothing was tested inside the real portal, because that needs a deploy.
@@ -60,9 +56,11 @@ A guest who is not signed in gets a new save on each visit to the hub, so result
 - **Nobody has listened to the sounds.** They are synthesised and only measured. Expect to want changes.
 - **Rescue uses a rope.** The pit is 10 m deep, so the helper lowers a knotted rope until the hands meet.
 - **In first person your own body is hidden**; slim arms like image 6 are drawn, in the avatar's colours.
-- Coins per area are 30 and 45, not the 6 in image 17: with 6, a Push (25) would take five clears.
 - Badge names and pictures (emoji) are my suggestions, in the server's `src/bloxity.ts`.
 - The calm-camera switch is in the stall windows, because Bloxity does not allow a settings button.
+- Push and Scare only work in halls opened without the hub: a team cannot harm itself.
+- The first-time estimates do not know how dark world 6 is.
+- Steam, breaking rust, splashes and ice have new synthesised sounds nobody has listened to.
 - After a long wait for a cold server you can explore alone; when it answers, the run restarts at the beginning.
 - `npm audit` on the server lists problems inside Colyseus' own login module, which this game does not use.
 - The reference screenshots show another player's name. The repos are public: leave the images out if that matters.

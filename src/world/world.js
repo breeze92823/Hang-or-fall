@@ -107,6 +107,7 @@ function free(id) {
   ctx.group.traverse((o) => {
     if (!o.isMesh) return
     o.geometry.dispose()
+    if (o.isInstancedMesh) o.dispose()
     if (o.material !== materials.world && o.material !== materials.decal) o.material.dispose()
   })
   ctx.onFree?.()
@@ -115,21 +116,32 @@ function free(id) {
 const gap = (s, z) => Math.max(0, z - s.z0, s.z1 - z)
 const wanted = (z, reach) => layout.sections.filter((s) => gap(s, z) < reach)
 
-// Builds everything near z at once (loading screen, teleports).
+// Builds everything near z at once (loading screen, teleports). Several of these may run at the
+// same time, next to the streaming in updateWorld, and the stage may change under them: every
+// section has one builder, everybody else waits for it.
 export async function loadAround(z, pause, onStep) {
+  const here = layout
   for (const s of wanted(z, LOAD_AT).sort((a, b) => gap(a, z) - gap(b, z))) {
-    if (loaded.get(s.id)?.ready) continue
-    onStep?.(s)
-    const j = job?.ctx.section === s ? job : start(s)
-    let t = performance.now()
-    for (const _ of j.steps) {
-      if (performance.now() - t > 14) {
+    const old = loaded.get(s.id)
+    if (old?.ready) continue
+    if (old && job?.ctx !== old) {
+      while (loaded.get(s.id) === old && !old.ready) await pause()
+    } else {
+      onStep?.(s)
+      const mine = job && job.ctx === old
+      const j = mine ? job : start(s)
+      if (mine) job = null // ours now: updateWorld must not go on with it
+      let t = performance.now()
+      let gone = false
+      for (const _ of j.steps) {
+        if (performance.now() - t <= 14) continue
         await pause()
+        if ((gone = loaded.get(s.id) !== j.ctx)) break
         t = performance.now()
       }
+      if (!gone) finishJob(j)
     }
-    finishJob(j)
-    if (job === j) job = null
+    if (layout !== here) return loadAround(z, pause, onStep) // another stage meanwhile
   }
 }
 

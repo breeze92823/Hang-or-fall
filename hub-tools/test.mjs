@@ -73,7 +73,7 @@ const T = {
     ok('stepping in opens the window', await isOpen())
     const set = () => A.evaluate(() => ({ ...__hub.create.settings }))
     const first = await set()
-    ok('defaults', JSON.stringify(first) === JSON.stringify({ stage: 1, map: 'pillars', mode: 'standard', difficulty: 'easy', size: 4, monsters: 1 }), first)
+    ok('defaults', JSON.stringify(first) === JSON.stringify({ stage: 1, map: 'pillars', mode: 'standard', difficulty: 'easy', size: 4, monsters: 1, tower: false }), first)
     await click(A, '[data-stage="2"]')
     ok('a locked stage cannot be chosen and says why', (await set()).stage === 1 && await A.evaluate(() => /Clear stage 1-1 first/.test(document.querySelector('.about').textContent)))
     for (const m of ['chained', 'redlight', 'hyper']) await click(A, `[data-mode="${m}"]`)

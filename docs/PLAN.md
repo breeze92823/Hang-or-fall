@@ -1,5 +1,7 @@
 # Hang or Fall: plan (Phase 0)
 
+> History. The game has moved on to one hall per stage; see `STATUS.md` and `CLAUDE.md`.
+
 ## Keep, change, remove
 | | Client | Server |
 |---|---|---|
@@ -8,7 +10,7 @@
 | Remove | beach, sea, clouds, sun/day-night, old text painters, zoom | boats, engines, partners, trails, pets, gifts, potions, spin wheel, rebirths, gems, client-written saves |
 
 ## Architecture
-- `src/shared/` (plain JS, no imports from outside): `rules.js` numbers, `layout.js` world sections, `mazes.js` pipe data, `pipes.js` graph, `protocol.js` messages. The server has a synced copy, checked by a test.
+- `src/shared/` (plain JS, no imports from outside): `rules.js` numbers, `layout.js` world sections, `stages/` pipe data, `pipes.js` graph, `protocol.js` messages. The server has a synced copy, checked by a test.
 - **World** is a list of sections along -Z: room, tunnel, hall 1, tunnel, hall 2, sealed tunnel. Each section builds its own meshes and colliders on demand and frees them again.
 - **Lighting** is baked into vertices at load time (lamps, bounce, corner darkening) and drawn by one cheap unlit shader that adds height fog, lamp flicker and the soft light around the player. No real-time lights or shadow maps in the halls.
 - **Movement** runs on the client at 60 Hz (walk and fall in Rapier, hanging on the pipe graph). The server checks speed, bounds and that hanging players really are at a pipe.

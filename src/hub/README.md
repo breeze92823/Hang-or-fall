@@ -14,7 +14,7 @@ The lobby before a run: hall, shops, parties. Everything of it lives here, in `h
 Tests (dev server on 5180 from `hub-tools/vite.config.js`, hub server on 2580): `npm run test:hub -- party window shop solo sound leak`, and `overlap`, `bloxity`, `crowd`, `realrun`, `shots`, `view` in `hub-tools/`. Run few at once: weak graphics cards drop the picture.
 
 ## Connecting the gameplay
-Connected. `HallRoom` applies the run, takes used tools off the save and calls `endRun` itself (`GAME_REPORTS_RUNS = true`; the outside watcher is off). It only accepts runs registered by `openRun`, and each player proves their place with the secret `seat` from the launch message. A new mode, difficulty or monster count: add it to `src/shared/run.js`, then to `GAME_SUPPORT` once it works. Tests: `npm run test:runs`.
+Connected. `HallRoom` applies the run, takes used tools off the save and calls `endRun` itself (`GAME_REPORTS_RUNS = true`; the outside watcher is off). It only accepts runs registered by `openRun`, and each player proves their place with the secret `seat` from the launch message. Everybody without a seat is refused; a reload with the seat comes back. A room closes 45 s after its team is gone. Results of stages: `store.ts finishRun` (stars, times, challenges), of the tower: `towerFloor`, `towerOver`. A new mode, difficulty or monster count: add it to `src/shared/run.js`, then to `GAME_SUPPORT` once it works. Tests: `npm run test:runs`.
 
 The hub's stylesheet sits inside its root element, so it leaves with the hub.
 

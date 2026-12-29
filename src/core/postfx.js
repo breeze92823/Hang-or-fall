@@ -12,10 +12,19 @@ export function createPostFx(renderer, scene, camera) {
   let composer = null
   let bloom = null
   let enabled = false
+  let built = -1 // samples of the composer that stands
   const size = new Vector2()
 
-  function build(samples) {
+  // The composer leaves its passes alone, and the glow has eleven buffers of its own.
+  function drop() {
+    for (const p of composer?.passes ?? []) p.dispose?.()
     composer?.dispose()
+    composer = bloom = null
+    built = -1
+  }
+  function build(samples) {
+    drop()
+    built = samples
     renderer.getSize(size)
     const target = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples })
     composer = new EffectComposer(renderer, target)
@@ -37,12 +46,12 @@ export function createPostFx(renderer, scene, camera) {
     configure(preset) {
       enabled = !!preset.bloom
       if (!enabled) {
-        composer?.dispose()
-        composer = null
-        bloom = null
+        drop()
         return
       }
-      build(preset.antialias ? (preset.dpr > 1.5 ? 4 : 2) : 0)
+      // Automatic quality mostly changes the resolution only: setSize() does that.
+      const samples = preset.antialias ? (preset.dpr > 1.5 ? 4 : 2) : 0
+      if (samples !== built) build(samples)
     },
     setSize(w, h) {
       if (!composer) return
