@@ -3,6 +3,7 @@
 import './hud.css'
 import * as bloxity from '../core/bloxity.js'
 import { ABILITIES, COINS } from '../shared/rules.js'
+import { STAR_TEXT } from '../shared/stages.js'
 import { DEFS, TOOL_ICON } from '../hub/ui/icons.js'
 import { COIN, GEAR, PUSH, ROCKS, ROPE, SCARE, SHOP, VIDEO } from './icons.js'
 
@@ -12,6 +13,7 @@ const el = (tag, cls, html = '') => {
   e.innerHTML = html
   return e
 }
+const STAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.2L12 18l-6.3 3.5L7 14.3l-5.2-5 7.1-.9z"/></svg>'
 const text = (e, s) => { if (e.textContent !== s) e.textContent = s }
 export const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${Math.floor(ms / 100) % 10}`
 
@@ -160,20 +162,32 @@ export function createHud({ onAbility, onWindow, onTool }) {
         onWatch()
       }
     },
-    escaped({ time, gained, best, onHub, onAgain }) {
-      const w = windowOf(`<h2>YOU ESCAPED!</h2><div class="stats"><div><b>${clock(time)}</b>${best ? 'new best time' : 'escape time'}</div><div><b>+${gained}</b>Coins</div></div>
-        <div><button class="btn hub">TO THE HUB</button><button class="btn plain ok">RUN AGAIN</button></div>`)
+    // The results. `votes()` is called a few times a second while the window is open.
+    finished({ info, ms, stars, had, gained, best, next, nextInfo, onHub, onVote }) {
+      const row = [1, 2, 4].map((b) => `<li class="${stars & b ? 'on' : had & b ? 'old' : ''}">${STAR_ICON}<span>${b === 2 ? `Under ${clock(info.par * 1000).slice(0, -2)}` : STAR_TEXT[b]}</span></li>`).join('')
+      const way = !next ? '<p>That was the last stage. For now...</p>' : next.ok ? '' : next.need ? `<p>${nextInfo.code} is a finale: ${next.need} more star${next.need > 1 ? 's' : ''} to open it.</p>` : ''
+      const w = windowOf(`<h2>${info.code} CLEARED!</h2><ul class="stars3">${row}</ul>
+        <div class="stats"><div><b>${clock(ms)}</b>${best ? 'new best time' : 'your time'}</div><div><b>+${gained}</b>Coins</div></div>${way}
+        <div class="go">${next?.ok ? `<button class="btn next">NEXT STAGE</button>` : ''}<button class="btn plain ok">PLAY AGAIN</button><button class="btn plain hub">TO THE HUB</button></div><p class="wait" aria-live="polite"></p>`, 'done')
       w.querySelector('.hub').onclick = onHub
-      w.querySelector('.ok').onclick = () => {
-        closeWindow()
-        onAgain()
+      const nextB = w.querySelector('.next')
+      const againB = w.querySelector('.ok')
+      if (nextB) nextB.onclick = () => onVote('next')
+      againB.onclick = () => onVote('again')
+      const wait = w.querySelector('.wait')
+      return {
+        votes({ mine, voted, of, left }) {
+          nextB?.classList.toggle('picked', mine === 1)
+          againB.classList.toggle('picked', mine === 2)
+          text(wait, of < 2 ? '' : left ? `${voted} of ${of} ready. Moving on in ${left} s` : mine ? `${voted} of ${of} ready. Waiting for your team...` : voted ? `${voted} of ${of} ready` : 'Your team goes on together.')
+        },
       }
     },
 
     // The death window stays in the centre: Bloxity may show banners along the edges.
-    death({ time, rooms, best, revive, onRespawn, onRevive }) {
+    death({ time, stage, revive, onRespawn, onRevive }) {
       const w = windowOf(`<h2>CAUGHT!</h2><p>It heard you. Stay above the floor.</p>
-        <div class="stats"><div><b>${clock(time)}</b>this run</div><div><b>${rooms}</b>rooms cleared</div><div><b>${best ? clock(best) : '-'}</b>best Pillar Hall</div></div>
+        <div class="stats"><div><b>${clock(time)}</b>this run</div><div><b>${stage.code}</b>stage</div><div><b>${clock(stage.par * 1000).slice(0, -2)}</b>time to beat</div></div>
         <div>${revive ? `<button class="btn revive">${VIDEO}REVIVE</button>` : ''}<button class="btn plain again" disabled>RESPAWN</button></div>`, 'death')
       const again = w.querySelector('.again')
       again.onclick = () => onRespawn()

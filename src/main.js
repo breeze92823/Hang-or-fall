@@ -26,7 +26,7 @@ import { installRemotePlayers, others, updateRemotePlayers } from './net/remoteP
 import * as cam from './player/camera.js'
 import * as control from './player/player.js'
 import { player } from './player/player.js'
-import { HALL, PADS, sectionAt } from './shared/layout.js'
+import { HALL, PADS, layout, sectionAt } from './shared/layout.js'
 import { C2S, S2C } from './shared/protocol.js'
 import { MS, ST } from './shared/rules.js'
 import { createHud } from './ui/hud.js'
@@ -34,7 +34,7 @@ import { installTouch, touchActive } from './ui/touch.js'
 import { installTutorial } from './ui/tutorial.js'
 import { Effects } from './world/effects.js'
 import { installHallFog, worldUniforms } from './world/material.js'
-import { initWorld, loadAround, loaded, netAt, onBlackout, setGapRule, setPlayerLight, setViewDistance, updateWorld } from './world/world.js'
+import { initWorld, loadAround, setStage, loaded, netAt, onBlackout, setGapRule, setPlayerLight, setViewDistance, updateWorld } from './world/world.js'
 
 const DEV = import.meta.env.DEV
 let time = 0 // s since the first frame
@@ -110,7 +110,9 @@ progress(0.25, 'Laying the tiles')
 const planned = getRun() // what the hub launched; the server confirms it after joining
 setRun(planned)
 setGapRule(tune)
+const stageReady = setStage(planned?.stage ?? 1)
 await initWorld(scene, quality.preset, pause)
+await stageReady
 progress(0.55, 'Hanging the pipes')
 await loadAround(14, pause, () => progress(0.75))
 control.bindView(cam.isFirst)
@@ -426,6 +428,8 @@ if (DEV) {
   window.__game = {
     player, control, view: cam, input: inputState, camera, renderer, postfx, scene, perf, loaded, quality, me, netAt, ST, MS, stepPhysics, net, others, monsters, run, session, tools, tune, hud, audio, fx, send, tutorial, bloxity, mood,
     setQuality: setChosenQuality,
+    setStage: async (n) => { if (await setStage(n)) await loadAround(player.position.z, pause) },
+    get layout() { return layout },
     loadAround: (z) => loadAround(z, pause),
     teleport: async (x, y, z, facing) => { await loadAround(z, pause); control.teleport({ x, y, z }, facing) },
     get cam() { return (shotCam ??= { x: 0, y: 1.6, z: 14, yaw: 0, pitch: 0 }) },

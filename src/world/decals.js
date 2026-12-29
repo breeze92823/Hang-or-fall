@@ -201,7 +201,7 @@ export function paintDecals(scale = 1) {
   text(ctx, 'upgrades', 'UPGRADES', { fill: '#efe9da', stroke: '#2a1a0c', line: 20, slant: -0.22 })
   text(ctx, 'equipment', 'EQUIPMENT', { fill: '#fbf6e8', stroke: '#20302a', line: 18 })
   text(ctx, 'lobby', 'BACK TO LOBBY', { fill: '#4fd6bd' })
-  text(ctx, 'soon', 'COMING SOON', { fill: '#f3e3a8' })
+  text(ctx, 'soon', 'YOU MADE IT!', { fill: '#f3e3a8' })
   const t = new CanvasTexture(canvas)
   t.colorSpace = SRGBColorSpace
   t.minFilter = LinearMipmapLinearFilter

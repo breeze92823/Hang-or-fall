@@ -5,9 +5,8 @@ const page = await open(b, { w: 640, h: 360 })
 await page.evaluate(() => { __game.quality.auto = false; __game.renderer.setAnimationLoop(null) })
 const r = await page.evaluate(async () => {
   const g = __game
-  const { MAZES } = await import('/src/shared/mazes.js')
-  const { hallOf, HALL } = await import('/src/shared/layout.js')
-  const hall = hallOf(0)
+  const { HALL } = await import('/src/shared/layout.js')
+  const { hall, maze } = __game.layout
   for (const d of [0, 40, 80, 115]) await g.loadAround(hall.z0 - d)
   await g.loadAround(hall.z0 - 40)
   const net = g.netAt(hall.z0 - 5)
@@ -34,12 +33,12 @@ const r = await page.evaluate(async () => {
     return ok
   }
   for (const [deg, back, need] of [[0, 0, 1], [12, 0, 1], [-20, 0, 1], [25, 0, 0.9], [0, 0.4, 1], [0, 0.7, 0.9], [15, 0.4, 0.9], [60, 0, 0]]) {
-    const all = MAZES[0].jumps.flatMap(([a, b]) => [jumpAt(a, b, deg, back), jumpAt(b, a, deg, back)])
+    const all = maze.jumps.flatMap(([a, b]) => [jumpAt(a, b, deg, back), jumpAt(b, a, deg, back)])
     const share = all.filter(Boolean).length / all.length
     test(`gap jump, ${deg} deg off, ${back} m early`, need ? share >= need : share < 0.3, `${(share * 100).toFixed(0)} % caught`)
   }
   // Buffered jump: pressed in the air just before the catch.
-  const e = net.nodes.find((n) => n.type === 'e' && n.id !== MAZES[0].exit)
+  const e = net.nodes.find((n) => n.type === 'e' && n.id !== maze.exit)
   const onPlatform = () => { rest(); control.teleport({ x: e.x, y: 0, z: e.z + 0.3 }, Math.PI); run(0.2) }
   onPlatform()
   input.jump = true

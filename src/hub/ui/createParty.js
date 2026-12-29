@@ -1,6 +1,8 @@
 // The Create Party window. The server has already reserved the pad and runs its own clock; every
 // change is sent as a draft, so a party that creates itself uses exactly what is on screen.
-import { DEFAULT_SETTINGS, DIFFICULTIES, MAPS, MODES, MONSTERS, PARTY, byId, difficultyUnlocked, modeUnlocked, totalEscapes } from '../shared/config.js'
+import { DEFAULT_SETTINGS, DIFFICULTIES, MODES, MONSTERS, PARTY, byId, difficultyUnlocked, modeUnlocked, totalEscapes } from '../shared/config.js'
+import { PER_WORLD, STAGES, WORLDS, countStars, nextStage, stageOf, stageUnlocked, starsNeeded, totalStars } from '../../shared/stages.js'
+import { clock } from '../world/boards.js'
 import { H2S } from '../shared/protocol.js'
 import { mapPicture } from '../world/paint.js'
 import { T, again, coin, el } from './dom.js'
@@ -17,11 +19,14 @@ export function createPartyWindow(root, api) {
   let ends = 0
   let timer = 0
   let sent = false
+  let world = 0 // the world being looked at
 
   const save = () => store.save
   function open(left) {
     close('replaced', true)
-    s = { ...DEFAULT_SETTINGS }
+    s = { ...DEFAULT_SETTINGS, stage: nextStage(save()) }
+    world = stageOf(s.stage).world
+    net.send(H2S.draft, s)
     sent = false
     ends = performance.now() + left * 1000
     picture ||= mapPicture(640, 360).toDataURL('image/jpeg', 0.82)
@@ -40,7 +45,7 @@ export function createPartyWindow(root, api) {
     const stepper = (key, name) => `<div class="stepr" data-step="${key}">${T(name)}<button data-d="-1" aria-label="Fewer">${T('-')}</button><output><i>${s[key]}</i></output><button data-d="1" aria-label="More">${T('+')}</button></div>`
     w = el(`<div class="veil"><div class="win cp" role="dialog" aria-modal="true" aria-label="Create party">
       <div class="cph"><span class="ic">${I.BACKPACK}</span>${T('CREATE PARTY')}<button class="btn x2" data-x aria-label="Cancel">${I.CROSS}</button></div>
-      <div class="cpb wbx"><div><div class="map" style="background-image:url(${picture})"><div class="cap">${T(`MAP / ${MAPS[0].name}`)}</div>${T('', 'd')}</div><p class="about s"></p>
+      <div class="cpb wbx"><div><div class="map" style="background-image:url(${picture})"></div><p class="about s"></p>
         <div class="mh">${T('MODE')}<span class="needm s">${need ? `Escape ${need.needs === 1 ? 'once' : `${need.needs} times`} to unlock ${Math.min(n, need.needs)}/${need.needs}` : ''}</span></div><div class="opts modes">${MODES.map(mode).join('')}</div></div>
         <div>${stepper('size', 'PARTY SIZE')}<div class="dh"><span class="ic">${I.SKULL}</span>${T('DIFFICULTY')}</div><div class="opts diffs">${DIFFICULTIES.map(diff).join('')}</div>${stepper('monsters', 'MONSTERS')}<div class="hint">${coin}${T('2–3 FOR MORE COINS')}</div></div></div>
       <div class="cpf"><span class="auto s"><span class="ic">${I.WATCH}</span><span class="num"></span></span><button class="btn green" data-create>${T('CREATE')}</button></div></div></div>`)
@@ -73,6 +78,29 @@ export function createPartyWindow(root, api) {
     box.querySelector('.cpb').style.overflowY = box.offsetHeight > space + 1 ? 'auto' : ''
   }
 
+  // The stages of the world being looked at: stars, locks, the chosen one.
+  function paintStages() {
+    const me = save()
+    const q = WORLDS[world]
+    const list = STAGES.filter((t) => t.world === world)
+    w.querySelector('.map').innerHTML = `<div class="cap"><button data-world="-1" aria-label="Previous world" ${world ? '' : 'disabled'}>${T('&lt;')}</button>${T(`${world + 1}. ${q.name}`)}<button data-world="1" aria-label="Next world" ${world < WORLDS.length - 1 ? '' : 'disabled'}>${T('&gt;')}</button></div>
+      <div class="stgs" style="--n:${PER_WORLD}">${list.map((t) => {
+        const ok = stageUnlocked(me, t.n)
+        const st = me.stages?.[t.n]?.s ?? 0
+        return `<button class="opt stg ${ok ? '' : 'lk'} ${t.n === s.stage ? 'sel' : ''} ${t.finale ? 'fin' : ''}" data-stage="${t.n}" aria-pressed="${t.n === s.stage}" aria-label="Stage ${t.code}, ${t.title}${ok ? `, ${countStars(st)} of 3 stars` : ', locked'}">${ok ? T(t.code) : `<span class="lk2">${I.LOCK}</span>`}<i>${[1, 2, 4].map((b) => `<b class="${st & b ? 'on' : ''}">★</b>`).join('')}</i></button>`
+      }).join('')}</div>`
+  }
+  function aboutStage(n) {
+    const t = stageOf(n)
+    const me = save()
+    if (!stageUnlocked(me, n)) {
+      const need = starsNeeded(n) - totalStars(me)
+      return need > 0 && t.finale ? `${t.code} is a finale: ${need} more star${need > 1 ? 's' : ''} and stage ${stageOf(n - 1).code} open it.` : `Clear stage ${stageOf(n - 1).code} first.`
+    }
+    const best = me.stages?.[n]?.b
+    return `${t.title}: beat ${clock(t.par * 1000).slice(0, 5)}${best ? `, your best ${clock(best).slice(0, 5)}` : ''}`
+  }
+
   function tick() {
     const left = Math.max(0, Math.ceil((ends - performance.now()) / 1000))
     const e = w?.querySelector('.auto .num')
@@ -87,10 +115,8 @@ export function createPartyWindow(root, api) {
   function paint(changed) {
     const d = byId(DIFFICULTIES, s.difficulty)
     const m = byId(MODES, s.mode)
-    const t = w.querySelector('.map .d')
-    t.textContent = d.name
-    t.style.color = d.color
-    w.querySelector('.about').textContent = m.about && changed === 'mode' ? m.about : m.about && s.mode !== 'standard' && changed !== 'difficulty' ? m.about : d.about
+    if (!changed || changed === 'stage') paintStages()
+    w.querySelector('.about').textContent = !changed || changed === 'stage' ? aboutStage(s.stage) : m.about && changed === 'mode' ? m.about : m.about && s.mode !== 'standard' && changed !== 'difficulty' ? m.about : d.about
     for (const b of w.querySelectorAll('[data-mode]')) { b.classList.toggle('sel', b.dataset.mode === s.mode); b.setAttribute('aria-pressed', b.dataset.mode === s.mode) }
     for (const b of w.querySelectorAll('[data-difficulty]')) { b.classList.toggle('sel', b.dataset.difficulty === s.difficulty); b.setAttribute('aria-pressed', b.dataset.difficulty === s.difficulty) }
     for (const [key, lim] of [['size', PARTY], ['monsters', MONSTERS]]) {
@@ -119,6 +145,22 @@ export function createPartyWindow(root, api) {
       return sound('select')
     }
     const { mode, difficulty } = b.dataset
+    if (b.dataset.world) {
+      world = Math.max(0, Math.min(WORLDS.length - 1, world + Number(b.dataset.world)))
+      paintStages()
+      return sound('select')
+    }
+    if (b.dataset.stage) {
+      const n = Number(b.dataset.stage)
+      if (!stageUnlocked(save(), n)) {
+        w.querySelector('.about').textContent = aboutStage(n)
+        sound('locked')
+        return again(b, 'shake')
+      }
+      set('stage', n)
+      again(w.querySelector(`[data-stage="${n}"]`), 'pick')
+      return sound('select')
+    }
     if (b.classList.contains('lk')) {
       sound('locked')
       again(b, 'shake')

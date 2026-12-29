@@ -5,7 +5,7 @@ const names = process.argv.slice(2)
 const b = await launch()
 const p = await open(b, { w: 640, h: 360, query: 'game=stub' })
 for (let i = 0; i < 2; i++) {
-  await p.evaluate(() => { __hub.leave({ run: { map: 'industrial', mode: 'standard', difficulty: 'easy', monsters: 1 }, address: 'x' }) })
+  await p.evaluate(() => { __hub.leave({ run: { map: 'pillars', stage: 1, mode: 'standard', difficulty: 'easy', monsters: 1 }, address: 'x' }) })
   await p.waitForFunction(() => window.__stub, { timeout: 15000 })
   await p.evaluate(() => document.querySelector('[data-r="caught"]').click())
   await p.waitForFunction(() => window.__hub?.net.status === 'online', { timeout: 15000 })

@@ -1,6 +1,7 @@
 // The hub: builds the hall, connects, runs the frame loop, and takes itself apart completely
 // when a run starts. createHub() resolves once it can be played; done resolves when it is over,
 // with { run, address } of the run to enter.
+import { nextStage } from '../shared/stages.js'
 import { PerspectiveCamera, Raycaster, SRGBColorSpace, Vector2, WebGLRenderer } from 'three'
 import * as bloxity from '../core/bloxity.js'
 import { CharacterView } from '../avatar/characterView.js'
@@ -277,6 +278,7 @@ export async function createHub({ progress = () => {}, wanted = '' } = {}) {
     .on(S2H.profile, (m) => {
       const first = !store.ready
       Object.assign(store, { ready: true, coins: m.coins, save: m.save, signedIn: m.signedIn, kept: m.kept, stats: m.stats, day: m.day, last: m.last })
+      if (first) world.boards.follow(nextStage(m.save), (stage) => net.send(H2S.times, { stage }))
       hud.counter.set(m.coins, first)
       hud.refresh()
       windows.draw()
@@ -298,6 +300,7 @@ export async function createHub({ progress = () => {}, wanted = '' } = {}) {
     .on(S2H.notice, (m) => { hud.toast(m.text, m.tone); if (m.tone === 'bad') sound('error') })
     .on(S2H.boards, (b) => world.boards.set(b))
     .on(S2H.fix, ([x, y, z]) => player.place(x / 50, Math.max(0, y / 50), z / 50))
+    .on(S2H.times, (m) => world.boards.times(m.stage, m.rows))
     .on(S2H.launch, (m) => { void leave({ run: m.run, address: net.address(m.roomId) }) })
   function sendStub() {
     const raw = sessionStorage.getItem(STUB_KEY)

@@ -3,7 +3,8 @@
 import { Group } from 'three'
 import { GRAPHICS_PRESETS, LOOK } from '../config.js'
 import { RAPIER, removeCollider, world as physics } from '../core/physics.js'
-import { SECTIONS, sectionAt } from '../shared/layout.js'
+import { layout, sectionAt, setLayout } from '../shared/layout.js'
+import { loadStage } from '../shared/stages.js'
 import { createDecalMaterial, createFogDome, createWorldMaterial, worldUniforms } from './material.js'
 import { paintLayers } from './textures.js'
 import { paintDecals } from './decals.js'
@@ -17,13 +18,27 @@ let gapRule = null // wider gaps on harder runs (shared/run.js)
 export function setGapRule(rule) {
   if ((rule?.gapExtra ?? 0) === (gapRule?.gapExtra ?? 0)) return false
   gapRule = rule
-  for (const [id, ctx] of loaded) if (ctx.section.kind === 'hall') {
+  dropHall()
+  return true
+}
+// Takes everything behind the starting room away; it is built again when somebody comes near.
+function dropHall() {
+  for (const [id, ctx] of loaded) if (ctx.section.kind !== 'room') {
     if (ctx.ready) free(id)
     else {
       loaded.delete(id)
       if (job?.ctx === ctx) job = null
     }
   }
+}
+// One stage at a time: the old hall leaves memory before the next one is built.
+export let stage = 0
+export async function setStage(n) {
+  if (n === stage) return false
+  const maze = await loadStage(n)
+  dropHall()
+  setLayout(maze)
+  stage = n
   return true
 }
 export const currentGapRule = () => gapRule
@@ -96,7 +111,7 @@ function free(id) {
 }
 
 const gap = (s, z) => Math.max(0, z - s.z0, s.z1 - z)
-const wanted = (z, reach) => SECTIONS.filter((s) => gap(s, z) < reach)
+const wanted = (z, reach) => layout.sections.filter((s) => gap(s, z) < reach)
 
 // Builds everything near z at once (loading screen, teleports).
 export async function loadAround(z, pause, onStep) {

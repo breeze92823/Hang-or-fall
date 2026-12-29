@@ -21,6 +21,7 @@ html:has(.hubui), html:has(.hubui) body { margin: 0; height: 100%; overflow: hid
 .hud-in { position: absolute; inset: 0; transition: filter 0.2s, opacity 0.2s; }
 .covered .hud-in { filter: brightness(0.42); }
 .covered .hud-in button { pointer-events: none; }
+.aim { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #00000073; opacity: 0.9; }
 .tile { position: relative; width: 5.9em; height: 5.6em; min-width: 48px; min-height: 46px; border-radius: 0.65em; border: 0.2em solid var(--edge) !important; box-shadow: 0 0.18em 0 var(--edge); transition: transform 0.12s cubic-bezier(0.3, 1.8, 0.5, 1), filter 0.12s;
   background: linear-gradient(115deg, transparent 0 24%, #ffffff2b 24% 34%, transparent 34% 40%, #ffffff1c 40% 44%, transparent 44%), linear-gradient(var(--a), var(--b)); }
 .tile .ic { position: absolute; left: 50%; top: -0.35em; width: 3.9em; height: 3.9em; margin-left: -1.95em; transition: transform 0.18s cubic-bezier(0.3, 2, 0.5, 1); filter: drop-shadow(0 0.12em 0 #10242b66); }
@@ -416,3 +417,25 @@ html:has(.hubui), html:has(.hubui) body { margin: 0; height: 100%; overflow: hid
 .calm .win, .calm .party, .calm .pop, .calm .badge, .calm .card.win1, .calm .opt.pick, .calm .opt.fresh, .calm .day.now, .calm .stepr output i, .calm .cpf .auto.hot, .calm .needm.hi, .calm .need2.hi { animation: fade 0.16s; }
 .calm .shake { animation: none; filter: brightness(1.25); }
 .calm .tile, .calm .btn, .calm .x { transition: filter 0.12s; }
+
+/* Stage picker */
+.cp .map { height: auto; min-height: 10em; display: block; }
+.cp .map .cap, .stgs { width: 100%; box-sizing: border-box; }
+.cp .map .cap { position: static; display: flex; align-items: center; justify-content: space-between; padding: 0; }
+.cp .map .cap button { width: 4.4em; min-width: 46px; height: 4em; min-height: 44px; background: none; color: #fff; }
+.cp .map .cap button .t { font-size: 2.3em; }
+.cp .map .cap button:disabled { opacity: 0.25; }
+.stgs { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0.5em; padding: 0.8em 0.7em 0.9em; }
+.stg { height: 5em; min-height: 48px; padding: 0; display: grid; place-content: center; justify-items: center; gap: 0.15em; }
+.stg .t { font-size: 1.6em; }
+.stg .lk2 { width: 1.9em; height: 1.9em; }
+.stg i { position: relative; z-index: 1; display: flex; font-style: normal; font-size: max(10px, 1.05em); line-height: 1; }
+.stg i b { color: #0b1a20; font-weight: 400; }
+.stg i b.on { color: #ffd62e; text-shadow: 0 0.06em 0 #0b1a20; }
+.stg.fin { border-color: #ffd62e !important; }
+.ls .stg { height: 4.4em; }
+.ls .cp .map .cap button { height: 3.2em; }
+.res3 { display: flex; justify-content: center; gap: 0.2em; font-size: 4.4em; line-height: 1; color: #0b1a2055; }
+.res3 .on { color: #ffd62e; -webkit-text-stroke: 0.03em #3b2a14; }
+.res3 .old { color: #c99a2c; }
+.wstars { display: grid; gap: 0.6em; }

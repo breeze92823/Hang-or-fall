@@ -1,4 +1,5 @@
-// Keyboard, mouse and touch for the hub. Drag anywhere to look, the left thumb gets a floating
+// Keyboard, mouse and touch for the hub. A click takes the cursor and the mouse turns the camera,
+// Esc gives it back (as in a run); until then, and where the lock is refused, drag to look. the left thumb gets a floating
 // joystick, short taps are reported (the boards use them). release() lets go of everything held,
 // so nobody keeps running when a window opens. P is never bound (Bloxity's menu on CrazyGames).
 export function createInput(canvas, ui, { onTap, onEscape, onWheel, onAny }) {
@@ -39,6 +40,13 @@ export function createInput(canvas, ui, { onTap, onEscape, onWheel, onAny }) {
     knob.style.transform = ''
     keys()
   }
+  // Pointer lock can be refused (sandboxed frame, cooldown after Esc): dragging still works.
+  const locked = () => document.pointerLockElement === canvas
+  const lock = () => {
+    const r = canvas.requestPointerLock?.()
+    if (r instanceof Promise) r.catch(() => {})
+  }
+  const unlock = () => { if (locked()) document.exitPointerLock() }
   const release = () => {
     held.clear()
     looks.clear()
@@ -49,7 +57,7 @@ export function createInput(canvas, ui, { onTap, onEscape, onWheel, onAny }) {
 
   on(window, 'keydown', (e) => {
     onAny?.()
-    if (e.code === 'Escape') { if (!e.repeat) onEscape(); return }
+    if (e.code === 'Escape') { if (!e.repeat) locked() ? unlock() : onEscape(); return }
     if (!state.enabled || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName ?? '')) return
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
     if (e.repeat) return
@@ -67,6 +75,7 @@ export function createInput(canvas, ui, { onTap, onEscape, onWheel, onAny }) {
     e.preventDefault()
     try { canvas.setPointerCapture(e.pointerId) } catch { /* already lifted */ }
     const finger = e.pointerType !== 'mouse'
+    if (!finger && e.button === 0 && !locked()) lock()
     if (finger && stick.id === null && e.clientX < innerWidth * 0.44 && e.clientY > innerHeight * 0.38) {
       stick.id = e.pointerId
       stick.cx = stick.sx = e.clientX
@@ -78,6 +87,12 @@ export function createInput(canvas, ui, { onTap, onEscape, onWheel, onAny }) {
       return
     }
     looks.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), far: 0 })
+  })
+  on(document, 'mousemove', (e) => {
+    // Chrome sometimes reports one huge jump right after locking.
+    if (!locked() || !state.enabled || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return
+    state.dx += e.movementX
+    state.dy += e.movementY
   })
   on(canvas, 'pointermove', (e) => {
     if (e.pointerId === stick.id) {
@@ -106,7 +121,7 @@ export function createInput(canvas, ui, { onTap, onEscape, onWheel, onAny }) {
       return
     }
     const p = looks.get(e.pointerId)
-    if (!p) return
+    if (!p || locked()) return
     const k = e.pointerType === 'mouse' ? 1 : 1.35
     state.dx += (e.clientX - p.x) * k
     state.dy += (e.clientY - p.y) * k
@@ -121,18 +136,26 @@ export function createInput(canvas, ui, { onTap, onEscape, onWheel, onAny }) {
     }
     const p = looks.get(e.pointerId)
     looks.delete(e.pointerId)
-    if (p && e.type === 'pointerup' && p.far < 9 && performance.now() - p.t < 350) onTap(e.clientX, e.clientY)
+    if (p && e.type === 'pointerup' && p.far < 9 && performance.now() - p.t < 350) {
+      if (locked()) onTap(innerWidth / 2, innerHeight / 2)
+      else onTap(e.clientX, e.clientY)
+    }
   }
   for (const t of ['pointerup', 'pointercancel']) on(canvas, t, up)
   on(canvas, 'wheel', (e) => { e.preventDefault(); if (state.enabled) onWheel(Math.sign(e.deltaY)) }, { passive: false })
   on(canvas, 'contextmenu', (e) => e.preventDefault())
+  const dot = document.createElement('div')
+  dot.className = 'aim'
+  dot.hidden = !locked()
+  ui.append(dot)
+  on(document, 'pointerlockchange', () => { dot.hidden = !locked() })
   on(jump, 'pointerdown', (e) => { e.preventDefault(); if (state.enabled) { state.jump = true; jump.classList.add('down') } })
   for (const t of ['pointerup', 'pointercancel', 'pointerleave']) on(jump, t, () => jump.classList.remove('down'))
   for (const el of [jump, base]) on(el, 'contextmenu', (e) => e.preventDefault())
 
   return {
     state, release,
-    enable(v) { state.enabled = v; if (!v) release() },
-    dispose() { stop.abort(); base.remove(); jump.remove(); document.documentElement.classList.remove('hub-touch') },
+    enable(v) { state.enabled = v; if (!v) { release(); unlock() } }, // a window needs the cursor
+    dispose() { stop.abort(); base.remove(); jump.remove(); dot.remove(); document.documentElement.classList.remove('hub-touch') },
   }
 }

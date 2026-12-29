@@ -1,12 +1,15 @@
 // Plays the main route of a hall with the real controller (stick, camera, jump button),
-// stepping the physics faster than real time. `npm run test:route`.
+// stepping the physics faster than real time.
+// `npm run test:route -- [easy|normal|hard] [stages...]`; without stages: all of them.
 import { launch, open } from './lib.mjs'
+import { STAGES } from '../src/shared/stages.js'
 const browser = await launch()
 const page = await open(browser, { w: 640, h: 360 })
 await page.evaluate(() => { __game.quality.auto = false; __game.renderer.setAnimationLoop(null) })
 let bad = 0
 // Easy by default; `node tools/bot.mjs hard` plays the wider gaps.
 const level = process.argv[2] ?? 'easy'
+const list = process.argv.length > 3 ? process.argv.slice(3).map(Number) : STAGES.map((s) => s.n)
 await page.evaluate(async (difficulty) => {
   const { setRun } = await import('/src/game/tune.js')
   const { setGapRule } = await import('/src/world/world.js')
@@ -14,14 +17,13 @@ await page.evaluate(async (difficulty) => {
   if (setGapRule(__game.tune)) await __game.loadAround(0)
 }, level)
 console.log(`difficulty: ${level}`)
-for (const index of [0, 1]) {
+for (const index of list) {
   const r = await page.evaluate(async (index) => {
     const g = __game
-    const { MAZES } = await import('/src/shared/mazes.js')
-    const { hallOf, HALL } = await import('/src/shared/layout.js')
+    await g.setStage(index)
+    const { HALL } = await import('/src/shared/layout.js')
     const { MOVE } = await import('/src/shared/rules.js')
-    const hall = hallOf(index)
-    const maze = MAZES[index]
+    const { hall, maze } = g.layout
     for (let z = hall.z0; z > hall.z1; z -= 40) await g.loadAround(z)
     await g.loadAround(hall.z0 - 40)
     const net = g.netAt(hall.z0 - 5)
@@ -89,7 +91,7 @@ for (const index of [0, 1]) {
       maxDip = Math.min(maxDip, pos.y)
       if (Math.round(t * 60) % 6000 === 0) await new Promise((r) => setTimeout(r))
     }
-    return { index, done: t < 600, time: +t.toFixed(1), falls, jumps, catches, points: points.length, at: i, pos: { ...p.position }, log, move: MOVE.walkSpeed }
+    return { stage: index, done: t < 600, time: +t.toFixed(1), falls, jumps, catches, points: points.length, at: i, pos: { ...p.position }, log, move: MOVE.walkSpeed }
   }, index)
   console.log(JSON.stringify(r))
   if (!r.done || r.falls) bad++

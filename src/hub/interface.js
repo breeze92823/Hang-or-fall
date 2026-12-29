@@ -5,7 +5,8 @@
 // HUB -> GAME. getRun() gives the run this page is playing, or null (game opened on its own):
 //   {
 //     runId, kind: 'solo' | 'party',
-//     map: 'industrial', mode: 'standard' | 'chained' | 'redlight' | 'hyper',
+//     map, stage,                             // world id and stage number (shared/stages.js)
+//     mode: 'standard' | 'chained' | 'redlight' | 'hyper',
 //     difficulty: 'easy' | 'normal' | 'hard', monsters: 1 | 2 | 3,
 //     partyId, partySize, host,              // names only, account ids stay on the server
 //     players: [{ name, loadout: ['pebbles', ...], uses: { pebbles: 5 }, upgrades: { range: 2 } }],

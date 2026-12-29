@@ -1,9 +1,10 @@
 // The moving part of the six doorways: light strip, glowing zone, sliding doors, the screen
 // above and the floating text. Colour and text follow the state the server sends.
 import { AdditiveBlending, BoxGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, Sprite, SpriteMaterial, Vector3 } from 'three'
-import { DIFFICULTIES, MAPS, MODES, PARTY, byId } from '../shared/config.js'
+import { DIFFICULTIES, MODES, PARTY, byId } from '../shared/config.js'
 import { DOOR, HALL, PADS } from '../shared/layout.js'
 import { PAD } from '../shared/protocol.js'
+import { stageOf, worldOf } from '../../shared/stages.js'
 import { mat } from './kit.js'
 import { ROUND, canvas, comic, mapPicture, texture } from './paint.js'
 
@@ -20,15 +21,15 @@ export function padText(pad, spec, hostName) {
   const d = byId(DIFFICULTIES, pad.difficulty) ?? DIFFICULTIES[0]
   const mode = pad.mode === 'standard' ? '' : byId(MODES, pad.mode)?.label ?? ''
   const count = `${pad.members.length}/${pad.size}`
-  if (spec.kind === 'solo') return { title: `PLAY SOLO · ${d.name}`, count: pad.st === PAD.empty ? '0/1' : '1/1', status: pad.st === PAD.empty ? 'Step in to play' : pad.st === PAD.closed ? 'Here we go!' : `Starting ${pad.left}s`, tone: 'green', big: 'PLAY SOLO', small: pad.st === PAD.empty ? `${d.name} · 3s` : pad.st === PAD.closed ? 'GO!' : `Starting ${pad.left}s` }
+  if (spec.kind === 'solo') return { title: 'PLAY SOLO', count: pad.st === PAD.empty ? '0/1' : '1/1', status: pad.st === PAD.empty ? 'Step in to continue' : pad.st === PAD.closed ? 'Here we go!' : `Starting ${pad.left}s`, tone: 'green', big: 'PLAY SOLO', small: pad.st === PAD.empty ? 'Your next stage · 3s' : pad.st === PAD.closed ? 'GO!' : `Starting ${pad.left}s` }
   if (pad.st === PAD.empty) return { title: 'PARTY', count: `0/${PARTY.max}`, status: 'Touch to create a party', tone: 'white' }
   if (pad.st === PAD.creating) return { title: 'PARTY', count: '...', status: 'Creating party…', tone: 'grey' }
   const extra = [mode, pad.monsters > 1 ? `${pad.monsters} monsters` : ''].filter(Boolean).join(' · ')
-  const map = (byId(MAPS, pad.map) ?? MAPS[0]).name
+  const q = stageOf(pad.stage) ?? stageOf(1)
   return {
-    title: `PARTY · ${d.name}`, count, tone: pad.st === PAD.waiting ? 'yellow' : 'green',
+    title: `STAGE ${q.code} · ${d.name}`, count, tone: pad.st === PAD.waiting ? 'yellow' : 'green',
     status: pad.st === PAD.closed ? 'Here we go!' : `${pad.st === PAD.waiting ? 'Waiting' : 'Starting'} ${pad.left}s`,
-    head: `${map}  /  ${d.name}`, host: `Host: ${hostName}`, extra,
+    head: `STAGE ${q.code}  /  ${d.name}`, host: `Host: ${hostName}`, extra,
   }
 }
 const TONE = { green: '#3fe573', white: '#e9ecea', yellow: '#f2c81b', grey: '#9fc3ca' }
@@ -115,7 +116,7 @@ export function buildPads(group, own, quality) {
     g.beginPath()
     g.roundRect(34, 76, 444, 226, 10)
     g.stroke()
-    comic(g, (byId(MAPS, p.map0) ?? MAPS[0]).name, 56, 285, 27, { fill: '#fff', width: 0, align: 'left', font: ROUND })
+    comic(g, p.stage ? `${stageOf(p.stage).code}  ${stageOf(p.stage).title}` : worldOf(1).name, 56, 285, 27, { fill: '#fff', width: 0, align: 'left', font: ROUND })
     comic(g, t.count, 256, 348, 66, { fill: '#e4e6e4', width: 0.12, stroke: '#000' })
     comic(g, t.status, 256, 412, 38, { fill: TONE[t.tone], width: 0, font: ROUND, max: 480 })
     p.map.needsUpdate = true
@@ -145,7 +146,7 @@ export function buildPads(group, own, quality) {
       for (const p of list) {
         const i = p.spec.index
         const s = pads?.[i] ?? EMPTY[p.spec.kind]
-        p.map0 = s.map
+        p.stage = s.st >= PAD.waiting ? s.stage : 0
         const t = padText(s, p.spec, nameOf(s.host))
         const key = `${t.title}|${t.count}|${t.status}|${t.head}|${t.host}|${t.extra}`
         if (key !== p.key) { p.key = key; draw(p, t) }
@@ -196,5 +197,5 @@ export function buildPads(group, own, quality) {
     dispose() { for (const m of [strip, bars, doors, trim, fill, halo]) m.dispose() },
   }
 }
-const blank = (kind) => ({ st: 0, members: [], size: kind === 'solo' ? 1 : PARTY.max, host: '', map: 'industrial', mode: 'standard', difficulty: 'easy', monsters: 1, left: 0 })
+const blank = (kind) => ({ st: 0, members: [], size: kind === 'solo' ? 1 : PARTY.max, host: '', stage: 1, mode: 'standard', difficulty: 'easy', monsters: 1, left: 0 })
 const EMPTY = { solo: blank('solo'), party: blank('party') }

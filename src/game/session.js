@@ -9,17 +9,18 @@ import { player } from '../player/player.js'
 import { monsters } from '../monster/monsters.js'
 import { others } from '../net/remotePlayers.js'
 import { net, onMessage, send } from '../net/net.js'
-import { HALL, SECTIONS, inPit, sectionAt } from '../shared/layout.js'
+import { HALL, inPit, layout, sectionAt } from '../shared/layout.js'
 import { C2S, S2C, dPos } from '../shared/protocol.js'
 import { ABILITIES, HANG, RESCUE, ST } from '../shared/rules.js'
 import { ROOM } from '../shared/layout.js'
 import { getRun, returnToHub } from '../hub/interface.js'
 import { LIGHT } from '../shared/run.js'
+import { stageOf } from '../shared/stages.js'
 import { setRun, tune } from './tune.js'
 import { withHallFog } from '../world/material.js'
-import { loadAround, loaded, netAt, onSectionReady, setGapRule } from '../world/world.js'
+import { loadAround, loaded, netAt, onSectionReady, setGapRule, setStage, stage } from '../world/world.js'
 
-export const run = { start: performance.now(), cleared: new Set(), coins: 0, stats: {}, signedIn: false, dead: false, shield: 0, areaSeen: new Set() }
+export const run = { start: performance.now(), done: false, coins: 0, stats: {}, signedIn: false, dead: false, shield: 0, seen: false }
 
 const ease = (k) => k * k * (3 - 2 * k)
 const UP = new Vector3(0, 1, 0)
@@ -28,6 +29,29 @@ const B = new Vector3()
 
 export function installSession({ scene, hud, fx, sound, view, pause, touch, tools, chains }) {
   // --- What the hub chose ------------------------------------------------------------------------
+  // Loads another stage. A phone may lose its connection just then: try a few times, then start
+  // the page afresh (the seat in the team stays, see hub/boot.js).
+  let going = Promise.resolve()
+  const goTo = (n) => (going = (async () => {
+    for (let i = 0; ; i++) {
+      try {
+        return await setStage(n)
+      } catch (err) {
+        console.warn('[stage]', err)
+        if (i >= 4) return void location.reload()
+        await pause(700 * (i + 1))
+      }
+    }
+  })())
+  onMessage(S2C.stage, ({ n }) => {
+    endRescue()
+    finished = null
+    hud.closeWindow()
+    hud.black(true)
+    control.setScripted(ST.dead)
+    clearInput()
+    void goTo(n)
+  })
   onMessage(S2C.run, async (r) => {
     setRun(r)
     run.hub = r.hub
@@ -35,7 +59,8 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     tools.set(r.tools)
     const names = { chained: 'CHAINED', redlight: 'RED LIGHT GREEN LIGHT', hyper: 'HYPER' }
     if (names[r.mode]) hud.title(names[r.mode], { chained: 'Your team is chained together. Wait for each other.', redlight: 'Freeze when it turns red. It sees every move.', hyper: 'Everything is faster. You too.' }[r.mode])
-    if (setGapRule(tune)) await loadAround(player.position.z, pause)
+    await goTo(r.stage)
+    if (setGapRule(tune) || !loaded.get('tunnel0')) await loadAround(player.position.z, pause)
     control.teleport({ x: r.at[0], y: 0, z: r.at[1] }, Math.PI, { look: false })
   })
   onMessage('lost', () => {
@@ -47,15 +72,22 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     hud.net('You are playing in another window. Reload to play here.')
   })
   // Who is in the team and how they are doing.
-  const WORDS = { ok: '', safe: 'safe', hang: 'hanging', fallen: 'FALLEN', caught: 'caught', away: 'away', done: 'escaped' }
-  const doing = (p) => (p.away ? 'away' : p.st === ST.caught || p.st === ST.dead ? 'caught' : p.st === ST.hang || p.st === ST.rescuer || p.st === ST.dangle ? 'hang' : inPit(dPos(p.x), dPos(p.z)) && dPos(p.y) < -4 ? 'fallen' : 'safe')
+  const WORDS = { ok: '', safe: 'safe', hang: 'hanging', fallen: 'FALLEN', caught: 'caught', away: 'away', done: 'finished' }
+  const doing = (p) => (p.away ? 'away' : p.done ? 'done' : p.st === ST.caught || p.st === ST.dead ? 'caught' : p.st === ST.hang || p.st === ST.rescuer || p.st === ST.dangle ? 'hang' : inPit(dPos(p.x), dPos(p.z)) && dPos(p.y) < -4 ? 'fallen' : 'safe')
   let teamIn = 0
   function updateTeam(dt) {
     if ((teamIn -= dt) > 0) return
     teamIn = 0.25
     const rows = []
     if (run.hub && net.room?.state?.players) for (const [id, p] of net.room.state.players) if (id !== net.id) { const state = doing(p); rows.push({ id, name: p.name, state, words: WORDS[state] }) }
+    const go = net.room?.state?.go ?? 0
+    if (go && !finished) rows.unshift({ id: 'go', name: `Moving on: ${go}s`, state: `go${go}`, words: 'hurry!' })
     hud.team(rows)
+    if (finished) {
+      const all = [...(net.room?.state?.players ?? [])].map(([, p]) => p).filter((p) => !p.away)
+      const own = net.room?.state?.players?.get(net.id)
+      finished.votes({ mine: own?.vote ?? 0, voted: all.filter((p) => p.vote).length, of: all.length, left: go })
+    }
   }
   onMessage(S2C.spotted, () => {
     cam.addShake(hud.calm ? 0.3 : 0.9)
@@ -86,11 +118,10 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
   // --- Runs ------------------------------------------------------------------------------------
   function newRun() {
     run.start = performance.now()
-    run.cleared.clear()
-    run.areaSeen.clear()
+    run.done = run.seen = false
     for (const ctx of loaded.values()) ctx.setLine?.(false)
   }
-  onSectionReady((ctx) => ctx.setLine?.(run.cleared.has(ctx.section.index - 1)))
+  onSectionReady((ctx) => ctx.setLine?.(run.done))
 
   onMessage(S2C.profile, (p) => {
     run.coins = p.coins
@@ -103,11 +134,18 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     hud.setCoins(total, lines)
     if (lines.some((l) => l.amount)) sound.ui('coin')
   })
-  onMessage(S2C.clear, ({ area, ms, best, total, gained, bestRun }) => {
-    if (area === 0) run.stats.bestArea1 = run.stats.bestArea1 ? Math.min(run.stats.bestArea1, ms) : ms
-    if (best) hud.note('New best time!')
-    if (total) return hud.escaped({ time: total, gained, best: bestRun, onHub: returnToHub, onAgain: () => send(C2S.respawn) })
-    if (area === SECTIONS.filter((s) => s.kind === 'hall').length - 1) hud.title('ALL CLEAR', 'More halls are being dug.')
+  let finished = null // the open results window
+  onMessage(S2C.clear, (m) => {
+    const q = stageOf(m.stage)
+    run.done = true
+    bloxity.setGameplay(false)
+    if (!run.hub) return hud.title('CLEARED!', `${q.code} ${q.title}`)
+    sound.ui('spawn')
+    finished = hud.finished({
+      ...m, info: q, nextInfo: m.next && stageOf(m.next.n), solo: others.size === 0,
+      onHub: returnToHub,
+      onVote: (go) => { sound.ui('click'); send(C2S.vote, { go }) },
+    })
   })
   onMessage(S2C.notice, ({ text }) => hud.note(text))
   // A join in the middle of a session is a new run on the server.
@@ -132,6 +170,7 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     cam.lookAt(null)
     control.setScripted(ST.dead)
     if (black) await pause(260)
+    await going
     await loadAround(at.z, pause)
     control.teleport(at, facing)
     hud.closeWindow()
@@ -203,8 +242,7 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     const time = performance.now() - run.start
     const w = (window_ = hud.death({
       time,
-      rooms: run.cleared.size,
-      best: run.stats.bestArea1,
+      stage: stageOf(stage),
       revive: canRevive,
       onRespawn() {
         if (!death.respawn()) return
@@ -427,20 +465,20 @@ export function installSession({ scene, hud, fx, sound, view, pause, touch, tool
     get rescue() { return rescue },
     update(dt) {
       const p = player.render
-      hud.time(run.dead ? hudTime : (hudTime = performance.now() - run.start))
+      hud.time(run.dead || run.done ? hudTime : (hudTime = performance.now() - run.start))
       run.shield = Math.max(0, run.shield - dt)
       scareFor = Math.max(0, scareFor - dt)
       const s = sectionAt(p.z)
 
       // First sight of a hall.
-      if (s.kind === 'hall' && !spawning && player.state !== ST.dead && player.state !== ST.caught && !run.areaSeen.has(s.index)) {
-        run.areaSeen.add(s.index)
-        hud.title(s.title, s.tip)
+      if (s.kind === 'hall' && !spawning && player.state !== ST.dead && player.state !== ST.caught && !run.seen) {
+        run.seen = true
+        hud.title(`${stageOf(stage).code}  ${s.title}`, s.tip)
       }
       // Checkpoint line: shown at once, paid by the server.
-      if (s.kind === 'tunnel' && s.line !== null && s.index > 0 && !spawning && p.z < s.line && !run.cleared.has(s.index - 1) && (s.index === 1 || run.cleared.has(s.index - 2))) {
-        run.cleared.add(s.index - 1)
-        loaded.get(s.id)?.setLine?.(true)
+      if (!run.done && !spawning && p.z < layout.finish.line && player.state === ST.ground) {
+        run.done = true
+        loaded.get(layout.finish.id)?.setLine?.(true)
         sound.play('checkpoint')
       }
       hud.inHall(s.kind !== 'room')

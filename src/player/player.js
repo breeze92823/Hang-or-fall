@@ -4,7 +4,7 @@
 import { inputState } from '../core/input.js'
 import { RAPIER, alpha, onTick, world } from '../core/physics.js'
 import { PHYSICS } from '../config.js'
-import { HALL, ROOM, laddersOf, pillarsOf, pitEnd, pitStart, sectionAt } from '../shared/layout.js'
+import { HALL, ROOM, laddersOf, pitEnd, pitStart, sectionAt } from '../shared/layout.js'
 import { HANG, MOVE, ST } from '../shared/rules.js'
 import { netAt, sectionReady } from '../world/world.js'
 import { getYaw, syncYaw } from './camera.js'
@@ -682,4 +682,4 @@ export function interpolate() {
   r.y = prev.y + (p.y - prev.y) * a
   r.z = prev.z + (p.z - prev.z) * a
 }
-void pillarsOf
+

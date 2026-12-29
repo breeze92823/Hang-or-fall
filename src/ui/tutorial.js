@@ -31,7 +31,6 @@ export function installTutorial(hud) {
       // Not remembered.
     }
   }
-  const edge = pitStart(hallOf(0))
 
   return {
     get done() { return done },
@@ -51,7 +50,7 @@ export function installTutorial(hud) {
       } else if (p.z > -2) {
         idle += dt
         if (idle > 1.5) text = t ? 'Left thumb walks, right thumb looks. Go through the arch.' : `Walk with ${k('W')} ${k('A')} ${k('S')} ${k('D')}, look with the mouse. Go through the arch.`
-      } else if (p.z > edge && !seen.has('grab')) text = t ? 'Stand under a pipe end and tap <b>Jump</b>. You grab it by yourself.' : `Stand under a pipe end and press ${k('Space')}. You grab it by yourself.`
+      } else if (p.z > pitStart(hallOf()) && !seen.has('grab')) text = t ? 'Stand under a pipe end and tap <b>Jump</b>. You grab it by yourself.' : `Stand under a pipe end and press ${k('Space')}. You grab it by yourself.`
       if (hud.titleOn && !seen.has('grab')) text = '' // one thing at a time
       if (text !== shown) hud.hint((shown = text))
       if (seen.has('leap') && travelled > 25) finish()

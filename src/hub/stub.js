@@ -13,7 +13,7 @@ export function playStub(run, address) {
     el.onclick = (e) => {
       const result = e.target.dataset?.r
       if (!result) return
-      sessionStorage.setItem(STUB_KEY, JSON.stringify({ result, map: run.map, mode: run.mode, difficulty: run.difficulty, monsters: run.monsters, ms: Math.round(performance.now() - t0) + 60000 }))
+      sessionStorage.setItem(STUB_KEY, JSON.stringify({ result, stage: run.stage, mode: run.mode, difficulty: run.difficulty, monsters: run.monsters, ms: Math.round(performance.now() - t0) + 60000 }))
       el.remove()
       window.__stub = null
       done('hub')

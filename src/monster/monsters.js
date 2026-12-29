@@ -4,7 +4,7 @@ import { net, onMessage } from '../net/net.js'
 import { Track } from '../net/interp.js'
 import { others } from '../net/remotePlayers.js'
 import { player } from '../player/player.js'
-import { dPos, dSpeed, dYaw } from '../shared/protocol.js'
+import { S2C, dPos, dSpeed, dYaw } from '../shared/protocol.js'
 import { MS } from '../shared/rules.js'
 import { loadMonster } from './model.js'
 import { MonsterView } from './monsterView.js'
@@ -48,13 +48,15 @@ export async function installMonsters(sceneRef, h = {}) {
     room.onStateChange(sync)
     sync(room.state)
   })
-  onMessage('left', () => {
+  const clear = () => {
     for (const m of monsters.splice(0)) {
       m.view.root.removeFromParent()
       m.view.skeleton.dispose()
       hooks.removed?.(m)
     }
-  })
+  }
+  onMessage('left', clear)
+  onMessage(S2C.stage, clear) // another hall, other monsters
   try {
     model = await loadMonster()
     if (latest) sync(latest)

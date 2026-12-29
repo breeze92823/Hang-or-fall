@@ -1,8 +1,7 @@
 // One big hall (images 6 to 14, 19, 20): two platforms, the monster pit, pillars with
 // painted arrows, ceiling lamps, ladders and the pipe network.
 import { COLORS as C, LOOK } from '../config.js'
-import { HALL, gridX, gridZ, laddersOf, openingOf, pillarsOf, pitEnd, pitStart } from '../shared/layout.js'
-import { MAZES } from '../shared/mazes.js'
+import { HALL, layout, gridX, gridZ, laddersOf, openingOf, pillarsOf, pitEnd, pitStart } from '../shared/layout.js'
 import { PipeNet } from '../shared/pipes.js'
 import { mulberry32 } from '../shared/rules.js'
 import { Baker } from './baker.js'
@@ -13,12 +12,12 @@ const R = 0.16 // pipe radius
 export const PIPE_RADIUS = R
 
 export function hallLamps(section) {
-  const rnd = mulberry32(300 + section.index)
+  const rnd = mulberry32(299 + (layout.maze.lampSeed ?? 1))
   const out = []
   const xs = [-30.5, -16.5, 0, 16.5, 30.5]
   const zs = [-5.5]
-  for (let j = 2.5; j < HALL.rows; j += 3) zs.push(gridZ(j))
-  zs.push(-(HALL.length - 5))
+  for (let j = 2.5; j < section.rows; j += 3) zs.push(gridZ(j))
+  zs.push(-(section.length - 5))
   zs.forEach((z, row) => {
     for (const x of xs) {
       const shift = row % 2 ? 2.7 : -2.7
@@ -31,7 +30,7 @@ export function hallLamps(section) {
 
 export function* buildHall(ctx, section) {
   const { group, colliders, materials } = ctx
-  const maze = MAZES[section.index]
+  const { maze } = layout
   const net = new PipeNet(maze, section.z0, ctx.gapRule)
   const X = HALL.halfX
   const H = HALL.height
@@ -85,9 +84,9 @@ export function* buildHall(ctx, section) {
     b.quad([s * X, 0, z0], [s * X, H, z0], [s * X, H, p0], [s * X, 0, p0], [-s, 0, 0], tile)
     b.quad([s * X, 0, p1], [s * X, H, p1], [s * X, H, z1], [s * X, 0, z1], [-s, 0, 0], tile)
     b.box(s * (X - 0.08), F + 0.2, (p0 + p1) / 2, 0.08, 0.2, (p0 - p1) / 2, { color: C.curb, layer: LAYER.metal, step: 12 })
-    colliders.push(boxC(s * (X + 0.5), (H + F) / 2, (z0 + z1) / 2, 0.5, (H - F) / 2 + 0.5, HALL.length / 2))
+    colliders.push(boxC(s * (X + 0.5), (H + F) / 2, (z0 + z1) / 2, 0.5, (H - F) / 2 + 0.5, section.length / 2))
   }
-  colliders.push(boxC(0, F - 0.5, (p0 + p1) / 2, X + 0.5, 0.5, HALL.pitLength / 2 + 0.2), boxC(0, H + 0.5, (z0 + z1) / 2, X + 0.5, 0.5, HALL.length / 2))
+  colliders.push(boxC(0, F - 0.5, (p0 + p1) / 2, X + 0.5, 0.5, section.pit / 2 + 0.2), boxC(0, H + 0.5, (z0 + z1) / 2, X + 0.5, 0.5, section.length / 2))
   yield
 
   // Pillars and arrows.

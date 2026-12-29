@@ -1,6 +1,7 @@
 // All windows except Create Party. One is open at a time; each is a function that draws itself
 // from the save, and is drawn again when the save changes.
-import { DIFFICULTIES, GIFTS, LOADOUT, MAPS, MODES, REWARDS, SEASON, SHOP, TOOLS, UPGRADES, VIDEO_COINS, applied, byId, toolText, upgradePrice } from '../shared/config.js'
+import { DIFFICULTIES, GIFTS, LOADOUT, MODES, SEASON, SHOP, TOOLS, UPGRADES, VIDEO_COINS, applied, byId, toolText, upgradePrice } from '../shared/config.js'
+import { LAST_STAGE, WORLDS, STAGES, countStars, highestCleared, nextStage, stageCoins, stageOf, totalStars } from '../../shared/stages.js'
 import * as bloxity from '../../core/bloxity.js'
 import * as platform from '../platform.js'
 import { setSetting, settings } from '../settings.js'
@@ -56,8 +57,8 @@ export function createWindows(root, api) {
       title: '2X CASH', icon: I.CASH2, slim: true,
       body: (s) => {
         const d = byId(SHOP, 'cash2')
-        return `<div class="wb res" data-card="cash2"><span class="ic" style="display:block;width:8.5em;height:8.5em;margin:0 auto 0.4em">${I.CASH2}</span><p class="lead s">Every escape pays <b>double</b>. Yours forever, paid with coins you earned.</p>
-        <div class="rows"><div class="card row2"><b class="s">Easy escape now</b>${coin}${T(fmt(REWARDS.escape * (s.cash2 ? 2 : 1)))}</div>${s.cash2 ? '' : `<div class="card on row2"><b class="s">With 2X Cash</b>${coin}${T(fmt(REWARDS.escape * 2))}</div>`}</div>
+        return `<div class="wb res" data-card="cash2"><span class="ic" style="display:block;width:8.5em;height:8.5em;margin:0 auto 0.4em">${I.CASH2}</span><p class="lead s">Every stage pays <b>double</b>. Yours forever, paid with coins you earned.</p>
+        <div class="rows"><div class="card row2"><b class="s">Stage ${stageOf(nextStage(s)).code} now</b>${coin}${T(fmt(stageCoins(nextStage(s), true) * (s.cash2 ? 2 : 1)))}</div>${s.cash2 ? '' : `<div class="card on row2"><b class="s">With 2X Cash</b>${coin}${T(fmt(stageCoins(nextStage(s), true) * 2))}</div>`}</div>
         ${s.cash2 ? `<button class="btn teal big" disabled>${T('ACTIVE')}</button>` : buyButton(store, d.price, 'shop:cash2:0').replace('class="btn', 'class="big btn')}</div>`
       },
     },
@@ -77,23 +78,22 @@ export function createWindows(root, api) {
         const days = Math.max(0, Math.ceil((SEASON.ends - Date.now()) / 864e5))
         const t = SEASON.tiers
         const last = t[t.length - 1].xp
-        return `<div class="wb"><p class="lead s">${days ? `Escape and play to earn Season XP. ${days} day${days === 1 ? '' : 's'} left!` : 'The season is over. You can still collect what you earned.'}</p>
+        return `<div class="wb"><p class="lead s">${days ? `Clear stages to earn Season XP. ${days} day${days === 1 ? '' : 's'} left!` : 'The season is over. You can still collect what you earned.'}</p>
         <div class="bar"><i style="transform:scaleX(${Math.min(1, s.xp / last)})"></i><span class="s num">${fmt(s.xp)} / ${fmt(last)} XP</span></div>
         <div class="tiers">${t.map((r, i) => {
           const done = i < s.tier
           const ready = i === s.tier && s.xp >= r.xp
           return `<div class="card tier ${done ? 'on' : ready ? 'now' : 'off'}" data-card="tier${i}"><span class="tag ${done ? 'on' : ''}" style="right:50%;transform:translateX(50%)">${T(String(i + 1))}</span><div class="ic">${r.coins ? I.COIN : I.PEBBLES}</div>${T(r.coins ? `+${r.coins}` : `+${r.give.pebbles}`)}${done ? `<small class="s">Collected</small>` : ready ? `<button class="btn green" data-buy="season::${i}" data-price="0">${T('COLLECT')}</button>` : `<small class="s">${fmt(r.xp)} XP</small>`}</div>`
         }).join('')}</div>
-        <p class="lead s" style="margin-top:1.2em">Escape: +${SEASON.xp.escape} XP. Every minute online: +${SEASON.xp.minute} XP.</p></div>`
+        <p class="lead s" style="margin-top:1.2em">Every stage: +${SEASON.xp.escape} XP. Every minute online: +${SEASON.xp.minute} XP.</p></div>`
       },
     },
     stats: {
       title: 'STATS', icon: I.STATS, note: 'Your record so far.',
       body: (s) => {
         const q = store.stats
-        const best = Object.entries(q.best ?? {}).filter(([, v]) => v > 0)
-        return `<div class="wb"><div class="sgrid">${[['Escapes', q.escapes], ['Runs', s.runs], ['Time played', hours(q.seconds)], ['Rescues', q.rescues], ['Easy', s.escapes.easy], ['Normal', s.escapes.normal], ['Hard', s.escapes.hard], ['Times caught', q.caught]].map(([k, v]) => `<div class="card"><small class="s">${k}</small><div>${T(typeof v === 'number' ? fmt(v) : v)}</div></div>`).join('')}</div>
-        <p class="lead s" style="margin:1.4em 0 0.7em">Best times</p><div class="rows">${best.length ? best.map(([k, v]) => { const [d, m] = k.split('_'); return `<div class="card row2"><span class="ic">${I.WATCH}</span><b class="s">${byId(DIFFICULTIES, d)?.name ?? d} <small>${byId(MODES, m)?.label ?? m}</small></b>${T(clock(v), 'num')}</div>` }).join('') : `<div class="card off row2"><span class="ic">${I.WATCH}</span><b class="s">No best time yet. Escape once to set one!</b></div>`}</div>
+        return `<div class="wb"><div class="sgrid">${[['Highest stage', highestCleared(s) ? stageOf(highestCleared(s)).code : '-'], ['Stars', `${totalStars(s)}/${LAST_STAGE * 3}`], ['Escapes', q.escapes], ['Runs', s.runs], ['Time played', hours(q.seconds)], ['Rescues', q.rescues], ['Easy', s.escapes.easy], ['Normal', s.escapes.normal], ['Hard', s.escapes.hard], ['Times caught', q.caught]].map(([k, v]) => `<div class="card"><small class="s">${k}</small><div>${T(typeof v === 'number' ? fmt(v) : v)}</div></div>`).join('')}</div>
+        <p class="lead s" style="margin:1.4em 0 0.7em">Worlds</p><div class="rows">${WORLDS.map((w, i) => { const l = STAGES.filter((t) => t.world === i); const done = l.filter((t) => s.stages[t.n]).length; return `<div class="card ${done ? '' : 'off'} row2"><span class="ic">${done === l.length ? I.TROPHY : I.DOOR}</span><b class="s">${i + 1}. ${w.name}<small>${done}/${l.length} stages</small></b>${T(`${l.reduce((k, t) => k + countStars(s.stages[t.n]?.s), 0)}/${l.length * 3} ★`, 'num')}</div>` }).join('')}</div>
         ${platform.hidesDuplicates() ? `<p class="lead s" style="margin:1.4em 0 0.7em">Comfort</p><div class="rows">${calmRow()}</div>` : ''}
         ${store.kept ? '' : `<p class="lead s" style="margin-top:1.2em">You are a guest: progress lasts until you leave. Sign in on Bloxity to keep it.</p>`}</div>`
       },
@@ -120,7 +120,7 @@ export function createWindows(root, api) {
     coins: {
       title: 'EARN COINS', icon: I.COIN, slim: true,
       body: (s) => `<div class="wb"><p class="lead s">Coins are earned by playing. They are never sold.</p><div class="rows">
-        ${earn(I.DOOR, 'Escape a run', `${DIFFICULTIES.map((d) => `${d.name[0] + d.name.slice(1).toLowerCase()} +${Math.round(REWARDS.escape * d.coins)}`).join(', ')}, plus every hall you clear`)}
+        ${earn(I.DOOR, `Clear stage ${stageOf(nextStage(s)).code}`, `${DIFFICULTIES.map((d) => `${d.name[0] + d.name.slice(1).toLowerCase()} +${Math.round(stageCoins(nextStage(s), true) * d.coins)}`).join(', ')}. New stages pay most, and every new star +15`)}
         ${earn(I.SKULL, 'Add monsters', 'Two or three monsters pay more coins')}
         ${earn(I.GIFT, 'Daily gift', s.giftDay < store.day ? 'Ready now!' : 'Collected. Back tomorrow!', `<button class="btn ${s.giftDay < store.day ? 'green' : 'grey'}" data-go="gift">${T('OPEN')}</button>`)}
         ${earn(I.TROPHY, SEASON.name, 'Coins and pebbles for playing', `<button class="btn teal" data-go="season">${T('OPEN')}</button>`)}
@@ -128,14 +128,14 @@ export function createWindows(root, api) {
         ${s.cash2 ? '' : earn(I.CASH2, '2X Cash', 'Doubles every escape, forever', `<button class="btn teal" data-go="cash">${T('OPEN')}</button>`)}</div></div>`,
     },
     result: {
-      title: 'RUN OVER', icon: I.TROPHY, slim: true, titleOf: () => (store.shown?.result === 'escaped' ? 'ESCAPED!' : store.shown?.result === 'caught' ? 'CAUGHT!' : 'BACK SAFE'),
+      title: 'RUN OVER', icon: I.TROPHY, slim: true, titleOf: () => (store.shown?.result === 'escaped' ? `${stageOf(store.shown.stage)?.code ?? ''} CLEARED!` : store.shown?.result === 'caught' ? 'CAUGHT!' : 'BACK SAFE'),
       body: () => {
         const r = store.shown
         const d = byId(DIFFICULTIES, r.difficulty)
         const ok = applied(r)
         const missing = [!ok.mode && 'mode', !ok.difficulty && 'difficulty', !ok.monsters && 'monster count'].filter(Boolean)
-        return `<div class="wb res">${r.best ? `<p class="lead s" style="color:#ffe27a">New best time!</p>` : ''}${r.ms ? `<div class="t h num">${clock(r.ms)}</div>` : `<p class="lead s">${r.result === 'caught' ? 'The monster got you. Try a tool next time!' : 'You left before the exit.'}</p>`}
-        <div class="rows" style="margin-top:1em"><div class="card row2"><span class="ic">${I.COIN}</span><b class="s">Coins earned</b>${T(`+${fmt(r.coins)}`)}</div><div class="card row2"><span class="ic">${I.SKULL}</span><b class="s">${byId(MAPS, r.map)?.name ?? ''}<small>${byId(MODES, r.mode)?.label ?? ''} · ${r.monsters} monster${r.monsters > 1 ? 's' : ''}</small></b><span class="t" style="color:${d?.color}">${d?.name}</span></div></div>
+        return `<div class="wb res">${r.result === 'escaped' ? `<div class="res3" role="img" aria-label="${countStars(r.stars)} of 3 stars">${[1, 2, 4].map((b) => `<span class="${r.stars & b ? 'on' : r.had & b ? 'old' : ''}">★</span>`).join('')}</div>` : ''}${r.best ? `<p class="lead s" style="color:#ffe27a">New best time!</p>` : ''}${r.ms ? `<div class="t h num">${clock(r.ms)}</div>` : `<p class="lead s">${r.result === 'caught' ? 'The monster got you. Try a tool next time!' : 'You left before the finish.'}</p>`}
+        <div class="rows" style="margin-top:1em"><div class="card row2"><span class="ic">${I.COIN}</span><b class="s">Coins earned</b>${T(`+${fmt(r.coins)}`)}</div><div class="card row2"><span class="ic">${I.SKULL}</span><b class="s">${stageOf(r.stage)?.code ?? ''} ${stageOf(r.stage)?.title ?? ''}<small>${byId(MODES, r.mode)?.label ?? ''} · ${r.monsters} monster${r.monsters > 1 ? 's' : ''}</small></b><span class="t" style="color:${d?.color}">${d?.name}</span></div></div>
         ${missing.length ? `<p class="lead s" style="margin-top:1em">This ${missing.join(' and ')} is not in the runs yet: it played like a standard one, without bonus or best time.</p>` : ''}
         <button class="btn green big" data-act="close">${T('NICE!')}</button></div>`
       },

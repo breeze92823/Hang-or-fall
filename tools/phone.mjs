@@ -4,8 +4,8 @@
 // about a real phone's GPU or heat.
 import { Client } from '@colyseus/sdk'
 import { launch, open, sleep } from './lib.mjs'
-import { MAZES } from '../src/shared/mazes.js'
-import { hallOf } from '../src/shared/layout.js'
+import { Layout } from '../src/shared/layout.js'
+import { loadStage } from '../src/shared/stages.js'
 import { packPose } from '../src/shared/protocol.js'
 import { HANG } from '../src/shared/rules.js'
 const slow = Number(process.argv[2] ?? 4)
@@ -15,8 +15,9 @@ const p = await open(b, { w: 844, h: 390, mobile: true, dpr: 3 })
 const loadMs = Date.now() - t0
 await p.waitForFunction("__game.net.status === 'online'")
 const roomId = await p.evaluate(() => __game.net.room.roomId)
-const hall = hallOf(0)
-const pts = MAZES[0].route.map((n) => MAZES[0].nodes[n]).map(([x, z, y]) => ({ x, y: y - HANG.reach, z: z + hall.z0 }))
+const maze = await loadStage(1)
+const { hall } = new Layout(maze)
+const pts = maze.route.map((n) => maze.nodes[n]).map(([x, z, y]) => ({ x, y: y - HANG.reach, z: z + hall.z0 }))
 const at = pts[20]
 const bots = []
 for (let i = 0; i < 9; i++) {

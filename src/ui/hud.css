@@ -187,3 +187,25 @@
   .team span { display: none; }
 }
 @media (max-width: 480px) { .team { width: 86px; right: calc(var(--safe-r) + 6px); top: calc(var(--safe-t) + var(--timer-top, 12px) + 42px); } .lights .team { top: calc(var(--safe-t) + var(--timer-top, 12px) + 86px); } }
+
+.team [data-s^='go'] { background: rgba(176, 106, 10, 0.95); }
+.team [data-s^='go'] i { background: #fff; }
+
+/* Results */
+.stars3 { display: flex; justify-content: center; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.stars3 li { flex: 1; display: grid; justify-items: center; align-content: start; gap: 5px; font: 600 12px/1.25 var(--ui); opacity: 0.75; }
+.stars3 svg { width: 50px; height: 50px; fill: rgba(59, 42, 20, 0.28); stroke: #3b2a14; stroke-width: 1.4; stroke-linejoin: round; }
+.stars3 .on, .stars3 .old { opacity: 1; }
+.stars3 .on svg { fill: #ffd62e; animation: star 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) backwards; }
+.stars3 .old svg { fill: #c99a2c; }
+.stars3 li:nth-child(2) svg { animation-delay: 0.16s; }
+.stars3 li:nth-child(3) svg { animation-delay: 0.32s; }
+@keyframes star { from { transform: scale(0) rotate(-70deg); } }
+.done .go { display: flex; flex-wrap: wrap; justify-content: center; }
+.done .next { flex: 1 0 calc(100% - 10px); }
+.done .plain { flex: 1; min-width: 0; padding: 0 10px; font-size: 18px; }
+.done .picked { outline: 4px solid #fff; outline-offset: 2px; }
+.done .wait:empty { display: none; }
+@media (max-height: 420px) { .stars3 { margin-top: 4px; } .stars3 svg { width: 32px; height: 32px; } .done .stats { margin-top: 6px; } .done .stats div { padding: 5px; } .done .next { flex: 1.4; } .done .go { flex-wrap: nowrap; } .done .btn { font-size: 16px; } }
+.calm .stars3 svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .stars3 svg { animation: none; } }

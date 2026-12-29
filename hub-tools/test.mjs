@@ -54,11 +54,11 @@ const T = {
     if (go2.every(Boolean)) {
       ok('the same session', go2[0].address === go2[1].address && !!go2[0].address, go2.map((g) => g.address))
       const r = go2[0].run
-      ok('settings reach the game interface', r.kind === 'party' && r.map === 'industrial' && r.mode === 'standard' && r.difficulty === 'normal' && r.monsters === 2 && r.partySize === 2 && r.players.length === 2 && r.host && r.partyId && Array.isArray(r.players[0].loadout), r)
+      ok('settings reach the game interface', r.kind === 'party' && r.map === 'pillars' && r.stage === 1 && r.mode === 'standard' && r.difficulty === 'normal' && r.monsters === 2 && r.partySize === 2 && r.players.length === 2 && r.host && r.partyId && Array.isArray(r.players[0].loadout), r)
       ok('the hub is gone while the run is on', await A.evaluate(() => !window.__hub && !document.querySelector('.hubui, .hub-canvas')))
     }
     await A.evaluate(() => document.querySelector('[data-r="escaped"]').click())
-    ok('back in the hub with the result', await A.waitForFunction(() => window.__hub?.windows.id === 'result' && /ESCAPED/.test(document.querySelector('.wt').textContent), { timeout: 20000 }).then(() => true, () => false))
+    ok('back in the hub with the result', await A.waitForFunction(() => window.__hub?.windows.id === 'result' && /CLEARED/.test(document.querySelector('.wt').textContent), { timeout: 20000 }).then(() => true, () => false))
     return [A, B]
   },
 
@@ -73,7 +73,9 @@ const T = {
     ok('stepping in opens the window', await isOpen())
     const set = () => A.evaluate(() => ({ ...__hub.create.settings }))
     const first = await set()
-    ok('defaults', JSON.stringify(first) === JSON.stringify({ map: 'industrial', mode: 'standard', difficulty: 'easy', size: 4, monsters: 1 }), first)
+    ok('defaults', JSON.stringify(first) === JSON.stringify({ stage: 1, map: 'pillars', mode: 'standard', difficulty: 'easy', size: 4, monsters: 1 }), first)
+    await click(A, '[data-stage="2"]')
+    ok('a locked stage cannot be chosen and says why', (await set()).stage === 1 && await A.evaluate(() => /Clear stage 1-1 first/.test(document.querySelector('.about').textContent)))
     for (const m of ['chained', 'redlight', 'hyper']) await click(A, `[data-mode="${m}"]`)
     await click(A, '[data-difficulty="hard"]')
     const s2 = await set()
@@ -84,7 +86,7 @@ const T = {
     const top = await set()
     ok('size stops at 6 and + is disabled', top.size === 6 && await A.evaluate(() => document.querySelector('[data-step="size"] [data-d="1"]').disabled), top)
     for (let i = 0; i < 8; i++) await click(A, '[data-step="size"] [data-d="-1"]')
-    ok('size stops at 2 and - is disabled', (await set()).size === 2 && await A.evaluate(() => document.querySelector('[data-step="size"] [data-d="-1"]').disabled))
+    ok('size stops at 1 and - is disabled', (await set()).size === 1 && await A.evaluate(() => document.querySelector('[data-step="size"] [data-d="-1"]').disabled))
     for (let i = 0; i < 5; i++) await click(A, '[data-step="monsters"] [data-d="1"]')
     ok('monsters stop at 3', (await set()).monsters === 3)
     ok('moving is blocked behind the window', await A.evaluate(() => !__hub.input.state.enabled))
@@ -100,11 +102,12 @@ const T = {
     await go(A, 3, 0)
     ok('walking away cancels and frees the pad', await free() && !(await isOpen()))
     // Unlock: one escape opens the modes, two on Normal open Hard.
-    const run = (difficulty) => A.evaluate((d) => __hub.net.send('dev', { result: { result: 'escaped', map: 'industrial', mode: 'standard', difficulty: d, monsters: 1, ms: 70000 } }), difficulty)
+    const run = (difficulty) => A.evaluate((d) => __hub.net.send('dev', { result: { result: 'escaped', stage: 1, mode: 'standard', difficulty: d, monsters: 1, ms: 70000 } }), difficulty)
     await run('normal'); await sleep(250); await run('normal'); await sleep(700)
     await A.evaluate(() => __hub.windows.close())
     await enter()
-    ok('two escapes on Normal unlock all modes and Hard', await A.evaluate(() => !document.querySelector('.cp .lk')))
+    ok('two escapes on Normal unlock all modes and Hard', await A.evaluate(() => !document.querySelector('.cp .modes .lk, .cp .diffs .lk')))
+    ok('stage 1-2 is open and chosen', await A.evaluate(() => __hub.create.settings.stage === 2 && document.querySelector('[data-stage="2"]').classList.contains('sel')))
     await sleep(700)
     ok('unlocks are celebrated once', await A.evaluate(() => /Unlocked/.test(document.querySelector('.toasts').textContent)))
     await click(A, '[data-mode="chained"]')
@@ -244,7 +247,7 @@ const T = {
       if (i === N - 1) await sleep(4500) // timers of the last visits are over
       seen.push({ heap: +(await heap()).toFixed(1), nodes: await A.evaluate(() => document.querySelectorAll('*').length), canvases: await A.evaluate(() => document.querySelectorAll('canvas').length), geos: await A.evaluate(() => __hub.renderer.info.memory.geometries), tex: await A.evaluate(() => __hub.renderer.info.memory.textures), audio: await A.evaluate(() => __hub.audio.debug().state) })
       if (i === N - 1) break
-      await A.evaluate(() => { __hub.leave({ run: { map: 'industrial', mode: 'standard', difficulty: 'easy', monsters: 1 }, address: 'x' }) })
+      await A.evaluate(() => { __hub.leave({ run: { map: 'pillars', stage: 1, mode: 'standard', difficulty: 'easy', monsters: 1 }, address: 'x' }) })
       await A.waitForFunction(() => !!window.__stub, { timeout: 15000 })
       await A.evaluate(() => document.querySelector('[data-r="caught"]').click())
       await A.waitForFunction(() => !!window.__hub, { timeout: 15000 })
