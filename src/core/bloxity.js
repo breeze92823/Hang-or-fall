@@ -282,7 +282,7 @@ export const hideDeathScreen = () => { safe((s) => s.deathScreen?.hide?.()) }
 
 // --- Game server (Bloxity matchmaker) --------------------------------------------------------------------------------
 export const canResolveServer = () => typeof safe((s) => s.net?.resolveEndpoint) === 'function'
-// Every endpoint is pinned to one server: make a new Client for each.
+// Every endpoint is pinned to one server and soon dead: only relay.js uses this.
 export async function resolveServerEndpoint() {
   const { endpoint, roomId, cold } = await sdk().net.resolveEndpoint(GAME_SLUG)
   if (cold) console.info('[net] waking up a server...')
@@ -297,45 +297,10 @@ export function launchRoomId() {
     return ''
   }
 }
-// Joins one certain room. A relay id only leads to a server while somebody is connected through
-// it: when a team leaves the hub, the hub's relay id is dead although the server and the team's
-// room are alive. So the server is looked up again when the known way in is closed.
-//   join(place)  makes the connection; REFUSED (4403) means the room was found and said no
-//   mine         a seat is waiting there: also look on servers that do not list the room (runs are private)
-export async function joinRoom(id, join, { mine = false } = {}) {
-  const [relay, roomId] = id.includes('~') ? id.split('~', 2) : ['', id]
-  const play = environment().playUrl.replace(/\/$/, '')
-  let rooms = []
-  const at = (r) => ({ endpoint: r.joinUrl, relayRoomId: r.relayRoomId })
-  const ways = [
-    async () => (relay ? [{ endpoint: `${play.replace(/^http/i, 'ws')}/v1/ws/${encodeURIComponent(relay)}`, relayRoomId: relay }] : []),
-    async () => {
-      const res = await fetch(`${play}/v1/dir/${encodeURIComponent(GAME_SLUG)}/list`)
-      rooms = (res.ok && (await res.json())?.rooms) || []
-      return rooms.filter((r) => r.colyseusRoomId === roomId && (mine || (!r.locked && r.players < r.maxPlayers))).map(at)
-    },
-    ...(mine ? [async () => [await resolveServerEndpoint()], async () => rooms.slice(0, 8).map(at)] : []),
-  ]
-  const tried = new Set()
-  let last = new Error('room not found')
-  for (const way of ways) {
-    try {
-      for (const place of await way()) {
-        if (!place.endpoint || tried.has(place.endpoint)) continue
-        tried.add(place.endpoint)
-        try {
-          return { room: await join({ ...place, roomId }), relayRoomId: place.relayRoomId }
-        } catch (err) {
-          if (err?.code === 4403) throw err
-          last = err
-        }
-      }
-    } catch (err) {
-      if (err?.code === 4403) throw err
-      last = err
-    }
-  }
-  throw last
+// Every open room on every server, a few seconds old (relay.js).
+export async function listRooms() {
+  const res = await fetch(`${environment().playUrl.replace(/\/$/, '')}/v1/dir/${encodeURIComponent(GAME_SLUG)}/list`, { signal: AbortSignal.timeout(6000) })
+  return (res.ok && (await res.json())?.rooms) || []
 }
 export const updateRoom = (roomId) => { safe((s) => s.game.updateRoom?.(roomId)) }
 export const announceJoined = (name) => { safe((s) => s.game.playerJoined?.(name)) }

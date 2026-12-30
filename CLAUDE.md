@@ -18,7 +18,8 @@ Generated files, never edited by hand: `src/shared/stages/*` (`gen:stages`), `pu
 - `world/`: one stage at a time, near z = 0: room, tunnel, hall, sealed tunnel with the finish line. `setStage` throws the old hall away and applies the colours of the world (`looks.js`); `hazardView.js` draws the dangers. `world.js` builds sections near the player a few ms per frame and frees far ones. `baker.js` turns shapes into one mesh per cell with light baked per vertex; `material.js` is the single world shader (texture array, height fog, flicker, the light round the player) and patches three's fog so characters match: give every new lit material `withHallFog`.
 - `player/`: `player.js` (walk, fall, hang, ladder, scripted states; 60 Hz), `hands.js`, `camera.js`.
 - `avatar/`: Bloxity rig, full looks (`loader.js`, `cdn.js`), animator, arm IK, emote/walk clips, first-person arms.
-- `net/`: connection and matchmaker (`net.js`), playback of remote motion on the sender's clock (`interp.js`), other players.
+- `core/relay.js`: the only way into rooms on Bloxity (hub and runs). Read its header before touching connections; `test:relay` checks it.
+- `net/`: connection (`net.js`), playback of remote motion on the sender's clock (`interp.js`), other players.
 - `monster/`: model loading and fully procedural animation. Behaviour is on the server.
 - `game/session.js`: runs, clears, catching, rescue, Push/Scare as the player sees them. The server decides them.
 - `audio/`: `audio.js` (one AudioContext, channels, voice limit, limiter), `mood.js` (which music, monster voices).

@@ -3,6 +3,7 @@
 // you can hang, climb and explore, but there are no monsters, coins or other players.
 import { Client } from '@colyseus/sdk'
 import * as bloxity from '../core/bloxity.js'
+import { joinAny, joinOne } from '../core/relay.js'
 import { C2S, packPose } from '../shared/protocol.js'
 import { POSE_HZ, ROOM_NAME } from '../shared/rules.js'
 
@@ -44,7 +45,8 @@ let joinOptions = () => ({})
 let stopped = false
 let attempt = 0
 let connecting = false
-let relay = ''
+let joined = null // { room, relay }: through the matchmaker
+const isStopped = () => stopped
 
 export function startNet(options) {
   joinOptions = options
@@ -56,14 +58,16 @@ async function connect() {
   connecting = true
   setStatus(attempt ? 'reconnecting' : 'connecting')
   try {
-    net.room = await join()
+    const room = await join()
+    if (stopped) return void room.leave(true)
+    net.room = room
     attempt = 0
     bind(net.room)
   } catch (err) {
     attempt++
-    // A cold server can take most of a minute; keep trying, slower and slower.
+    // Through the matchmaker one attempt is a whole minute of trying (relay.js).
     if (attempt === 1) console.info('[net] no server yet:', err?.message ?? err)
-    setStatus(attempt > 2 && !joinOptions().seat ? 'offline' : 'connecting')
+    setStatus((attempt > 2 || !LOCAL_URL) && !joinOptions().seat ? 'offline' : 'connecting')
     if (!stopped) setTimeout(connect, Math.min(15000, 1000 * 1.7 ** attempt) * (0.8 + Math.random() * 0.4))
   } finally {
     connecting = false
@@ -73,16 +77,14 @@ async function connect() {
 // A run from the hub: this player has a seat in one certain room, with their party. Never put
 // them anywhere else; if the room is really gone, 'lost' sends them back to the hub.
 async function joinSeat(wanted, options) {
+  const local = !bloxity.canResolveServer() || LOCAL_URL
   try {
-    if (bloxity.canResolveServer() && !LOCAL_URL) {
-      const found = await bloxity.joinRoom(wanted, (p) => new Client(p.endpoint).joinById(p.roomId, options), { mine: true })
-      relay = found.relayRoomId
-      return found.room
-    }
-    relay = ''
-    return await new Client(LOCAL_URL).joinById(wanted.split('~').pop(), options)
+    joined = null
+    if (local) return await new Client(LOCAL_URL).joinById(wanted.split('~').pop(), options)
+    joined = await joinOne(wanted, joinOptions, { mine: true, stopped: isStopped })
+    return joined.room
   } catch (err) {
-    if (attempt >= 4) {
+    if (!stopped && (!local || attempt >= 4)) {
       stopped = true
       emit('lost')
     }
@@ -97,25 +99,24 @@ async function join() {
   const wanted = attempt === 0 ? bloxity.launchRoomId() : ''
   if (wanted && bloxity.canResolveServer()) {
     try {
-      const found = await bloxity.joinRoom(wanted, (p) => new Client(p.endpoint).joinById(p.roomId, options))
-      relay = found.relayRoomId
-      return found.room
+      joined = await joinOne(wanted, joinOptions, { stopped: isStopped })
+      return joined.room
     } catch {
       // Gone or full: normal matchmaking.
     }
   }
   if (bloxity.canResolveServer() && !LOCAL_URL) {
-    const { endpoint, relayRoomId } = await bloxity.resolveServerEndpoint()
-    relay = relayRoomId
-    return new Client(endpoint).joinOrCreate(ROOM_NAME, options)
+    joined = await joinAny(ROOM_NAME, joinOptions, isStopped)
+    return joined.room
   }
   if (!LOCAL_URL) throw new Error('no game server configured')
-  relay = ''
+  joined = null
   const client = new Client(LOCAL_URL)
   return wanted ? client.joinById(wanted, options) : client.joinOrCreate(ROOM_NAME, options)
 }
 
 function bind(room) {
+  const report = () => bloxity.updateRoom(joined?.relay ? `${joined.relay}~${room.roomId}` : room.roomId)
   net.id = room.sessionId
   room.reconnection.enabled = true
   room.reconnection.maxRetries = 12
@@ -131,6 +132,7 @@ function bind(room) {
   room.onDrop(() => setStatus('reconnecting'))
   room.onReconnect(() => {
     setStatus('online')
+    report()
     emit('reconnected')
   })
   room.onError((code, message) => console.warn('[net] room error', code, message))
@@ -143,11 +145,11 @@ function bind(room) {
     if (!stopped) {
       attempt = 1
       setStatus('reconnecting')
-      setTimeout(connect, 800 + Math.random() * 1200)
+      setTimeout(connect, 200 + Math.random() * 1500)
     }
   })
   setStatus('online')
-  bloxity.updateRoom(relay ? `${relay}~${room.roomId}` : room.roomId)
+  report()
   emit('joined', room)
 }
 

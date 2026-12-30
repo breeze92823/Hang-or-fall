@@ -47,7 +47,8 @@ Coins: first clears pay 60 (1-1) to 436 (8-6) on Easy, replays 40 %, every new s
 | Ad breaks, ad screens | Done | Stand-in: pauses, mutes, resumes by itself, monsters keep away | |
 | Revive and Coin videos | Partly | Server checks tested with fake tokens, skipped video tested | Real videos exist only in the portal |
 | Leaderboards, stats, badges, event knobs | Partly | Declaration in the client tested; server reports never sent | Need the token Bloxity hosting provides. Read the server log after the deploy |
-| Matchmaker, room size 10, health check, clean shutdown | Partly | Stand-in matchmaker, load test, shutdown test | Real matchmaker after the deploy |
+| Matchmaker: joining, runs, coming back after a break | Done | `test:relay` (stand-in that behaves as measured on the live one), `src/core/relay.js` run against the live matchmaker | Every request for a server kills the address given out before; see the top of `relay.js` |
+| Room size 10, health check, clean shutdown | Partly | Load test, shutdown test | Check after the deploy |
 | Saving (MongoDB) | Partly | Tests with an in-memory database | Bloxity provides the real one |
 | Deploy workflows (prod, optional stage) | Not tested | | Set `LEGION_GAME_ID` and `LEGION_DEPLOY_TOKEN` in both GitHub repos |
 | Gems, Game Store | Left out | | On purpose |
